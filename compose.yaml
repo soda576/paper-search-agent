@@ -1,0 +1,41 @@
+name: intelligent-paper-search
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SELECTOR_BASE_URL: ${SELECTOR_BASE_URL:-}
+      SELECTOR_API_KEY: ${SELECTOR_API_KEY:-}
+      SELECTOR_MODEL: ${SELECTOR_MODEL:-}
+      SUPERVISOR_MODEL: ${SUPERVISOR_MODEL:-}
+      CRAWLER_MODEL: ${CRAWLER_MODEL:-}
+      SELECTOR_REVIEW_MODEL: ${SELECTOR_REVIEW_MODEL:-}
+      SEMANTIC_SCHOLAR_API_KEY: ${SEMANTIC_SCHOLAR_API_KEY:-}
+      OPENALEX_API_KEY: ${OPENALEX_API_KEY:-}
+      NCBI_API_KEY: ${NCBI_API_KEY:-}
+      NCBI_EMAIL: ${NCBI_EMAIL:-}
+      SERPER_API_KEY: ${SERPER_API_KEY:-}
+    ports:
+      - "${PAPER_SEARCH_API_PORT:-8001}:8001"
+    volumes:
+      - paper_search_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${PAPER_SEARCH_WEB_PORT:-5173}:80"
+
+volumes:
+  paper_search_data:

@@ -1,0 +1,42 @@
+[
+  {
+    "dataset_id": "astabench-paper-finder-validation-2025-05",
+    "role": "external_validation",
+    "source_url": "https://huggingface.co/datasets/allenai/asta-bench/blob/282834d58c0e9fcdee80caad6d9ae8110b672e51/tasks/paper_finder_bench/validation_2025_05.json",
+    "upstream_split": "validation",
+    "upstream_version": "282834d58c0e9fcdee80caad6d9ae8110b672e51",
+    "license": "Ai2 AstaBench gated terms: attribution and responsible use required; redistribution prohibited",
+    "local_path": "data/evaluation-external/astabench/tasks/paper_finder_bench/validation_2025_05.json",
+    "sha256": "379abc532fa8aa1173e376eef76656cbd346ad8bfc3a479b5e6df1c68ca6b1b1"
+  },
+  {
+    "dataset_id": "astabench-paper-finder-test-2025-05",
+    "role": "external_test",
+    "source_url": "https://huggingface.co/datasets/allenai/asta-bench/blob/282834d58c0e9fcdee80caad6d9ae8110b672e51/tasks/paper_finder_bench/test_2025_05.json",
+    "upstream_split": "test",
+    "upstream_version": "282834d58c0e9fcdee80caad6d9ae8110b672e51",
+    "license": "Ai2 AstaBench gated terms: test is evaluation-only; redistribution prohibited",
+    "local_path": "data/evaluation-external/astabench/tasks/paper_finder_bench/test_2025_05.json",
+    "sha256": "85b9e8084edc90fe88616d8eb4bb0a56d9d0e9d6c8b3647af53f2a8db70134ea"
+  },
+  {
+    "dataset_id": "pasa-auto-scholar-query-dev",
+    "role": "development",
+    "source_url": "https://huggingface.co/datasets/CarlanLark/pasa-dataset/blob/232428b0c867268c3b8ded90db4d98c1b30501d6/AutoScholarQuery/dev.jsonl",
+    "upstream_split": "dev",
+    "upstream_version": "232428b0c867268c3b8ded90db4d98c1b30501d6",
+    "license": "not declared",
+    "local_path": "data/evaluation-external/pasa/AutoScholarQuery/dev.jsonl",
+    "sha256": "d211a33f8171bd847331a34b0b4ea98e3ce06f2b1d64ff3f35b633407cb1d082"
+  },
+  {
+    "dataset_id": "pasa-real-scholar-query-test",
+    "role": "historically_exposed_test",
+    "source_url": "https://huggingface.co/datasets/CarlanLark/pasa-dataset/blob/232428b0c867268c3b8ded90db4d98c1b30501d6/RealScholarQuery/test.jsonl",
+    "upstream_split": "test",
+    "upstream_version": "232428b0c867268c3b8ded90db4d98c1b30501d6",
+    "license": "not declared",
+    "local_path": "data/evaluation-external/pasa/RealScholarQuery/test.jsonl",
+    "sha256": "b3b570411ce2399ce4ea145ba9b2d3d0048b248030edeeb44ba95a7e9dc575c2"
+  }
+]

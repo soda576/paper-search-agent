@@ -1,0 +1,27 @@
+{
+  "results": [
+    {
+      "id": "https://openalex.org/W123",
+      "title": "Multimodal depression detection from speech and text",
+      "publication_year": 2025,
+      "doi": "https://doi.org/10.1000/example",
+      "authorships": [
+        {"author": {"display_name": "Ada Lovelace"}}
+      ],
+      "abstract_inverted_index": {
+        "Speech": [0],
+        "and": [1],
+        "text": [2],
+        "evidence": [3]
+      },
+      "primary_location": {
+        "landing_page_url": "https://example.org/landing",
+        "source": {"display_name": "Journal of Verifiable Research"}
+      },
+      "best_oa_location": {
+        "landing_page_url": "https://example.org/oa",
+        "license": "cc-by"
+      }
+    }
+  ]
+}

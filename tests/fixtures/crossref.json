@@ -1,0 +1,21 @@
+{
+  "message": {
+    "items": [
+      {
+        "DOI": "10.1000/EXAMPLE",
+        "title": ["Multimodal depression detection from speech and text"],
+        "author": [
+          {"given": "Ada", "family": "Lovelace"},
+          {"given": "Alan", "family": "Turing"}
+        ],
+        "published": {"date-parts": [[2025, 3, 1]]},
+        "container-title": ["Journal of Verifiable Research"],
+        "abstract": "<jats:p>Speech and text are fused for depression detection.</jats:p>",
+        "URL": "https://doi.org/10.1000/example",
+        "license": [
+          {"URL": "https://creativecommons.org/licenses/by/4.0/"}
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "dataset_id": "astabench-paper-finder-validation-2025-05",
+  "upstream_version": "282834d58c0e9fcdee80caad6d9ae8110b672e51",
+  "source_sha256": "379abc532fa8aa1173e376eef76656cbd346ad8bfc3a479b5e6df1c68ca6b1b1",
+  "strata": {
+    "semantic_baseline": ["semantic_2", "semantic_7", "semantic_8"],
+    "semantic_constraint": ["semantic_193", "semantic_226", "semantic_233"],
+    "metadata": ["metadata_4", "metadata_15", "metadata_42"],
+    "specific": ["specific_7", "specific_11", "specific_24"]
+  }
+}

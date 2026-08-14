@@ -1,0 +1,24 @@
+{"case_id":"zh-year-cas","query":"查找2021至2025年多模态抑郁识别论文，中科院二区及以上","expectation":{"year_from":2021,"year_to":2025,"quality_systems":["CAS"]}}
+{"case_id":"zh-since-exclude","query":"2020年以来的图神经网络论文，排除综述","expectation":{"year_from":2020,"exclusions":["review"]}}
+{"case_id":"zh-recent-jcr","query":"近5年的计算机视觉期刊论文，JCR Q1","expectation":{"year_from":2022,"year_to":2026,"publication_types":["journal"],"quality_systems":["JCR"]}}
+{"case_id":"zh-ccf-a","query":"查找CCF A会议的知识图谱论文","expectation":{"publication_types":["conference"],"quality_systems":["CCF"]}}
+{"case_id":"zh-unknown-top","query":"查找多模态学习的顶刊论文","expectation":{"quality_systems":["UNKNOWN"],"warning_codes":["QUALITY_SYSTEM_UNKNOWN"]}}
+{"case_id":"zh-unknown-high-exclude","query":"高水平期刊的语音识别论文，不包括综述","expectation":{"publication_types":["journal"],"exclusions":["review"],"quality_systems":["UNKNOWN"],"warning_codes":["QUALITY_SYSTEM_UNKNOWN"]}}
+{"case_id":"zh-explicit-year-override","query":"2018至2020年的推荐系统论文","request_year_from":2022,"request_year_to":2024,"expectation":{"year_from":2022,"year_to":2024}}
+{"case_id":"zh-cas-ccf","query":"中科院一区的CCF B会议论文","expectation":{"publication_types":["conference"],"quality_systems":["CAS","CCF"]}}
+{"case_id":"en-year-jcr","query":"papers from 2021 to 2025 in JCR Q2 journals","expectation":{"year_from":2021,"year_to":2025,"publication_types":["journal"],"quality_systems":["JCR"]}}
+{"case_id":"en-last-exclude","query":"last 3 years of graph learning, excluding reviews","expectation":{"year_from":2024,"year_to":2026,"exclusions":["review"]}}
+{"case_id":"en-ccf-a","query":"CCF A conference papers on information retrieval","expectation":{"publication_types":["conference"],"quality_systems":["CCF"]}}
+{"case_id":"en-unknown-top","query":"top venue papers on machine translation","expectation":{"quality_systems":["UNKNOWN"],"warning_codes":["QUALITY_SYSTEM_UNKNOWN"]}}
+{"case_id":"en-since-preprint","query":"preprints since 2023 for large language models","expectation":{"year_from":2023,"publication_types":["preprint"]}}
+{"case_id":"en-explicit-year-override","query":"papers from 2018 to 2020 about recommender systems","request_year_from":2021,"request_year_to":2023,"expectation":{"year_from":2021,"year_to":2023}}
+{"case_id":"en-jcr-exclude","query":"JCR Q1 journal papers without review papers","expectation":{"publication_types":["journal"],"exclusions":["review"],"quality_systems":["JCR"]}}
+{"case_id":"en-unknown-high","query":"high quality top venue papers for speech recognition","expectation":{"quality_systems":["UNKNOWN"],"warning_codes":["QUALITY_SYSTEM_UNKNOWN"]}}
+{"case_id":"mixed-year-cas","query":"2020至2023年的 Transformer 论文，中科院一区","expectation":{"year_from":2020,"year_to":2023,"quality_systems":["CAS"]}}
+{"case_id":"mixed-exclude","query":"图神经网络论文，排除综述","expectation":{"exclusions":["review"]}}
+{"case_id":"mixed-jcr","query":"JCR Q2 的 multimodal learning 期刊论文","expectation":{"publication_types":["journal"],"quality_systems":["JCR"]}}
+{"case_id":"mixed-ccf","query":"CCF B conference 的知识图谱论文","expectation":{"publication_types":["conference"],"quality_systems":["CCF"]}}
+{"case_id":"mixed-unknown","query":"top venue 的计算机视觉顶刊论文","expectation":{"quality_systems":["UNKNOWN"],"warning_codes":["QUALITY_SYSTEM_UNKNOWN"]}}
+{"case_id":"mixed-explicit-year-override","query":"2019至2021年的检索增强生成研究","request_year_from":2022,"request_year_to":2025,"expectation":{"year_from":2022,"year_to":2025}}
+{"case_id":"mixed-recent-preprint","query":"近2年的 LLM preprints","expectation":{"year_from":2025,"year_to":2026,"publication_types":["preprint"]}}
+{"case_id":"mixed-exclude-review","query":"语音与文本多模态学习，不包括综述","expectation":{"exclusions":["review"]}}

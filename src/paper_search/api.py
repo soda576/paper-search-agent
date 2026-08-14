@@ -1,0 +1,284 @@
+import os
+import sqlite3
+from pathlib import Path
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import FastAPI, HTTPException, Query, Response, status
+
+from paper_search.bootstrap import build_default_service
+from paper_search.config import Settings
+from paper_search.library import LibraryConflict, LibraryService
+from paper_search.literature.search_service import (
+    SearchCapabilityUnavailable,
+    SearchService,
+)
+from paper_search.models import (
+    CreateSearch,
+    LibraryFolderCreate,
+    LibraryFolderRead,
+    LibraryFolderUpdate,
+    LibraryPaperCreate,
+    LibraryPaperMove,
+    LibraryPaperRead,
+    RuntimeConfigRead,
+    RuntimeConfigUpdate,
+    SearchHistoryRead,
+    SearchJobRead,
+    SearchRead,
+    SearchResults,
+    SummaryBatchRead,
+    SummaryRequest,
+    SystemCapabilities,
+)
+from paper_search.repository import LibraryRepository, SearchJobRepository, SummaryCacheRepository
+from paper_search.runtime_config import RuntimeConfigStore
+from paper_search.search_jobs import SearchJobService
+from paper_search.summaries import OpenAICompatibleSummaryProvider, PaperSummaryService
+
+
+def create_app(
+    service: SearchService,
+    *,
+    jobs: SearchJobService | None = None,
+    summaries: PaperSummaryService | None = None,
+    library: LibraryService | None = None,
+    runtime_config: RuntimeConfigStore | None = None,
+    settings: Settings | None = None,
+) -> FastAPI:
+    app = FastAPI(title="智能论文搜索推荐系统", version="0.1.0")
+    summaries = summaries or PaperSummaryService(
+        service.repository,
+        SummaryCacheRepository(":memory:"),
+        None,
+    )
+    jobs = jobs or SearchJobService(SearchJobRepository(":memory:"), service)
+    library = library or LibraryService(
+        LibraryRepository(":memory:"),
+        service.repository,
+        summaries,
+    )
+    app.state.search_service = service
+    app.state.search_job_service = jobs
+    app.state.summary_service = summaries
+    app.state.library_service = library
+    app.state.runtime_config = runtime_config
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/api/v1/capabilities", response_model=SystemCapabilities)
+    def get_capabilities() -> SystemCapabilities:
+        return service.capabilities()
+
+    @app.get("/api/v1/settings", response_model=RuntimeConfigRead)
+    def get_runtime_settings() -> RuntimeConfigRead:
+        if runtime_config is None:
+            raise HTTPException(status_code=503, detail={"code": "SETTINGS_UNAVAILABLE"})
+        return runtime_config.read(settings)
+
+    @app.put("/api/v1/settings", response_model=RuntimeConfigRead)
+    def update_runtime_settings(request: RuntimeConfigUpdate) -> RuntimeConfigRead:
+        if runtime_config is None:
+            raise HTTPException(status_code=503, detail={"code": "SETTINGS_UNAVAILABLE"})
+        return runtime_config.update(request)
+
+    @app.post("/api/v1/searches", response_model=SearchRead, status_code=status.HTTP_201_CREATED)
+    async def create_search(command: CreateSearch) -> SearchRead:
+        try:
+            return await service.search(command)
+        except SearchCapabilityUnavailable as error:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": error.code},
+            ) from error
+
+    @app.get("/api/v1/searches", response_model=list[SearchHistoryRead])
+    def list_searches(limit: int = Query(default=8, ge=1, le=50)) -> list[SearchHistoryRead]:
+        return service.recent(limit)
+
+    @app.get("/api/v1/searches/{search_id}", response_model=SearchRead)
+    def get_search(search_id: UUID) -> SearchRead:
+        search = service.get(search_id)
+        if search is None:
+            raise HTTPException(status_code=404, detail="Search not found")
+        return search
+
+    @app.get("/api/v1/searches/{search_id}/results", response_model=SearchResults)
+    def get_results(search_id: UUID) -> SearchResults:
+        results = service.results(search_id)
+        if results is None:
+            raise HTTPException(status_code=404, detail="Search not found")
+        return results
+
+    @app.post(
+        "/api/v1/search-jobs",
+        response_model=SearchJobRead,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def create_search_job(command: CreateSearch) -> SearchJobRead:
+        return jobs.create(command)
+
+    @app.get("/api/v1/search-jobs/{job_id}", response_model=SearchJobRead)
+    def get_search_job(job_id: UUID) -> SearchJobRead:
+        job = jobs.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Search job not found")
+        return job
+
+    @app.post(
+        "/api/v1/searches/{search_id}/summaries",
+        response_model=SummaryBatchRead,
+    )
+    async def summarize_search(search_id: UUID, request: SummaryRequest) -> SummaryBatchRead:
+        try:
+            result = await summaries.summarize(search_id, request.paper_ids)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail={"code": str(error)}) from error
+        if result is None:
+            raise HTTPException(status_code=404, detail="Search not found")
+        return result
+
+    @app.get(
+        "/api/v1/searches/{search_id}/summaries",
+        response_model=SummaryBatchRead,
+    )
+    def get_cached_summaries(
+        search_id: UUID,
+        paper_id: Annotated[list[UUID] | None, Query()] = None,
+    ) -> SummaryBatchRead:
+        try:
+            result = summaries.cached(search_id, paper_id or [])
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail={"code": str(error)}) from error
+        if result is None:
+            raise HTTPException(status_code=404, detail="Search not found")
+        return result
+
+    @app.get("/api/v1/library/folders", response_model=list[LibraryFolderRead])
+    def list_library_folders() -> list[LibraryFolderRead]:
+        return library.folders()
+
+    @app.post(
+        "/api/v1/library/folders",
+        response_model=LibraryFolderRead,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_library_folder(request: LibraryFolderCreate) -> LibraryFolderRead:
+        return _library_action(lambda: library.create_folder(request.name))
+
+    @app.patch(
+        "/api/v1/library/folders/{folder_id}",
+        response_model=LibraryFolderRead,
+    )
+    def rename_library_folder(
+        folder_id: int, request: LibraryFolderUpdate
+    ) -> LibraryFolderRead:
+        folder = _library_action(lambda: library.rename_folder(folder_id, request.name))
+        if folder is None:
+            raise HTTPException(status_code=404, detail="Folder not found")
+        return folder
+
+    @app.delete(
+        "/api/v1/library/folders/{folder_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def delete_library_folder(folder_id: int) -> Response:
+        deleted = _library_action(lambda: library.delete_folder(folder_id))
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Folder not found")
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.get("/api/v1/library/papers", response_model=list[LibraryPaperRead])
+    def list_library_papers(
+        folder_id: int | None = Query(default=None),
+        query: str = Query(default="", max_length=200),
+    ) -> list[LibraryPaperRead]:
+        return library.papers(folder_id=folder_id, query=query)
+
+    @app.post(
+        "/api/v1/library/papers",
+        response_model=LibraryPaperRead,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def add_library_paper(request: LibraryPaperCreate) -> LibraryPaperRead:
+        paper = _library_action(
+            lambda: library.add_paper(request.search_id, request.paper_id, request.folder_id)
+        )
+        if paper is None:
+            raise HTTPException(status_code=404, detail="Paper not found in search")
+        return paper
+
+    @app.patch(
+        "/api/v1/library/papers/{paper_id}",
+        response_model=LibraryPaperRead,
+    )
+    def move_library_paper(paper_id: UUID, request: LibraryPaperMove) -> LibraryPaperRead:
+        paper = _library_action(lambda: library.move_paper(paper_id, request.folder_id))
+        if paper is None:
+            raise HTTPException(status_code=404, detail="Library paper not found")
+        return paper
+
+    @app.delete(
+        "/api/v1/library/papers/{paper_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def remove_library_paper(paper_id: UUID) -> Response:
+        if not library.remove_paper(paper_id):
+            raise HTTPException(status_code=404, detail="Library paper not found")
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    return app
+
+
+def _library_action(action):
+    try:
+        return action()
+    except LibraryConflict as error:
+        raise HTTPException(status_code=409, detail={"code": str(error)}) from error
+    except ValueError as error:
+        code = str(error)
+        status_code = 404 if code == "FOLDER_NOT_FOUND" else 400
+        raise HTTPException(status_code=status_code, detail={"code": code}) from error
+    except sqlite3.IntegrityError as error:
+        raise HTTPException(status_code=409, detail={"code": "LIBRARY_CONFLICT"}) from error
+
+
+def build_default_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.for_runtime()
+    service = build_default_service(settings)
+    database_path = str(settings.data_dir / "searches.sqlite3")
+    runtime_config_path = Path(
+        os.getenv("PAPER_SEARCH_KEY_FILE", str(settings.data_dir / "runtime.env"))
+    ).expanduser()
+    provider = (
+        OpenAICompatibleSummaryProvider(
+            base_url=settings.selector_base_url,
+            api_key=settings.selector_api_key,
+            model=settings.selector_model,
+            timeout_seconds=settings.selector_timeout_seconds,
+        )
+        if settings.selector_base_url and settings.selector_api_key and settings.selector_model
+        else None
+    )
+    summary_service = PaperSummaryService(
+        service.repository,
+        SummaryCacheRepository(database_path),
+        provider,
+    )
+    return create_app(
+        service,
+        jobs=SearchJobService(SearchJobRepository(database_path), service),
+        summaries=summary_service,
+        library=LibraryService(
+            LibraryRepository(database_path),
+            service.repository,
+            summary_service,
+        ),
+        runtime_config=RuntimeConfigStore(runtime_config_path),
+        settings=settings,
+    )
+
+
+app = build_default_app()

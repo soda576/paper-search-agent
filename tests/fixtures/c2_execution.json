@@ -1,0 +1,117 @@
+{
+  "candidates": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "doi": "10.1000/other",
+      "title": "Other scholarly work",
+      "authors": ["Ada Lovelace"],
+      "year": 2025,
+      "venue": "Journal",
+      "abstract": "Evidence",
+      "source_url": "https://example.org/other",
+      "evidence_level": "ABSTRACT",
+      "provenance": [
+        {
+          "provider": "openalex",
+          "provider_work_id": "other",
+          "source_url": "https://example.org/other",
+          "query_id": "q0",
+          "provider_rank": 1,
+          "retrieved_at": "2026-07-23T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "doi": "10.1000/graph-attention",
+      "title": "Graph Attention Networks",
+      "authors": ["Grace Hopper"],
+      "year": 2025,
+      "venue": "Journal",
+      "abstract": "Evidence",
+      "source_url": "https://example.org/graph-attention",
+      "evidence_level": "ABSTRACT",
+      "provenance": [
+        {
+          "provider": "openalex",
+          "provider_work_id": "graph-attention",
+          "source_url": "https://example.org/graph-attention",
+          "query_id": "q0",
+          "provider_rank": 1,
+          "retrieved_at": "2026-07-23T00:00:00Z"
+        }
+      ]
+    }
+  ],
+  "rounds": [
+    {
+      "round_number": 1,
+      "query_ids": ["q0"],
+      "providers": ["openalex", "semantic_scholar"],
+      "route_reasons": {
+        "openalex": "broad scholarly coverage",
+        "semantic_scholar": "broad relevance and citation metadata"
+      },
+      "calls": [
+        {
+          "round_number": 1,
+          "query_id": "q0",
+          "provider": "openalex",
+          "status": "completed",
+          "candidate_count": 2,
+          "new_unique_count": 2,
+          "elapsed_ms": 20,
+          "error_code": null
+        },
+        {
+          "round_number": 1,
+          "query_id": "q0",
+          "provider": "semantic_scholar",
+          "status": "failed",
+          "candidate_count": 0,
+          "new_unique_count": 0,
+          "elapsed_ms": 20,
+          "error_code": "SOURCE_UNAVAILABLE"
+        }
+      ],
+      "unique_candidate_count": 2,
+      "stop_reason": null
+    },
+    {
+      "round_number": 2,
+      "query_ids": ["q1"],
+      "providers": ["openalex", "semantic_scholar"],
+      "route_reasons": {
+        "openalex": "broad scholarly coverage",
+        "semantic_scholar": "broad relevance and citation metadata"
+      },
+      "calls": [
+        {
+          "round_number": 2,
+          "query_id": "q1",
+          "provider": "openalex",
+          "status": "completed",
+          "candidate_count": 0,
+          "new_unique_count": 0,
+          "elapsed_ms": 20,
+          "error_code": null
+        },
+        {
+          "round_number": 2,
+          "query_id": "q1",
+          "provider": "semantic_scholar",
+          "status": "failed",
+          "candidate_count": 0,
+          "new_unique_count": 0,
+          "elapsed_ms": 20,
+          "error_code": "SOURCE_UNAVAILABLE"
+        }
+      ],
+      "unique_candidate_count": 2,
+      "stop_reason": "complete"
+    }
+  ],
+  "api_calls": 4,
+  "elapsed_ms": 40,
+  "stop_reason": "complete"
+}

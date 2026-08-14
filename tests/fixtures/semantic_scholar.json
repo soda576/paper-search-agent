@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "paperId": "PAPER_ID",
+      "corpusId": 123,
+      "externalIds": {
+        "DOI": "10.1000/EXAMPLE",
+        "ArXiv": "1710.10903"
+      },
+      "title": "Graph Attention Networks",
+      "authors": [
+        {"name": "Petar Velickovic"},
+        {"name": "Guillem Cucurull"}
+      ],
+      "year": 2018,
+      "venue": "International Conference on Learning Representations",
+      "abstract": "Graph attention networks learn over graph-structured data.",
+      "url": "https://www.semanticscholar.org/paper/PAPER_ID",
+      "openAccessPdf": {
+        "url": "https://arxiv.org/pdf/1710.10903"
+      },
+      "citationCount": 321
+    },
+    {
+      "paperId": "MISSING_OPTIONALS",
+      "corpusId": null,
+      "externalIds": {},
+      "title": "Metadata Without Optional Fields",
+      "authors": null,
+      "year": null,
+      "venue": null,
+      "abstract": null,
+      "url": "https://www.semanticscholar.org/paper/MISSING_OPTIONALS",
+      "openAccessPdf": null
+    }
+  ]
+}

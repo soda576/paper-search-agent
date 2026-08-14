@@ -1,0 +1,41 @@
+{
+  "schema_version": "p23-final-summary-v1",
+  "fresh_report": "fresh-dev100-report-v2.json",
+  "fresh_freeze": "data/evaluation-snapshots/p23-output-calibration-v1/fresh-dev100-freeze.json",
+  "selected_runtime_config": {
+    "strategy": "largest_gap",
+    "gap": 10,
+    "name": "largest_gap_g10"
+  },
+  "promoted": true,
+  "promotion_gate": {
+    "dynamic_f1_delta_vs_fixed_k_2": 0.01319444444444445,
+    "minimum_required": 0.005,
+    "passed": true
+  },
+  "quality_eligible": 96,
+  "macro": {
+    "top5": {"precision": 0.06614583333333333, "recall": 0.1827891292735043, "f1": 0.08565791847041848},
+    "fixed_k_2": {"precision": 0.13715277777777776, "recall": 0.1574853098290598, "f1": 0.13130787037037037},
+    "largest_gap_g10": {"precision": 0.16666666666666666, "recall": 0.1574853098290598, "f1": 0.14450231481481482}
+  },
+  "ledger_usage": {
+    "provider_attempts": 846,
+    "flash_attempts": 350,
+    "flash_token_charge": 1963685,
+    "active": 0,
+    "historical_accounting_complete": false,
+    "p23_1_external_calls": 0,
+    "serper_increment": 0,
+    "new_provider_types": 0,
+    "abandoned_claims_closed": 1
+  },
+  "deployment_inclusive_diagnostic": {
+    "scored_cases": 97,
+    "unavailable_cases": 3,
+    "largest_gap_g10": {"precision": 0.16494845360824742, "recall": 0.15586174993391486, "f1": 0.1430126002290951}
+  },
+  "holdout40_run": false,
+  "runtime_integration": "competition_mode_only",
+  "no_test_benchmark": true
+}

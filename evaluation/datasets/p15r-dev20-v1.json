@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "selection_input": "qid_only",
+  "selection_namespace": "p15-dev20-v1",
+  "parent_split": "p14-auto-dev100-split-v1:dev_case_ids",
+  "case_ids": [
+    "AutoScholarQuery_dev_653",
+    "AutoScholarQuery_dev_892",
+    "AutoScholarQuery_dev_465",
+    "AutoScholarQuery_dev_399",
+    "AutoScholarQuery_dev_133",
+    "AutoScholarQuery_dev_556",
+    "AutoScholarQuery_dev_64",
+    "AutoScholarQuery_dev_283",
+    "AutoScholarQuery_dev_230",
+    "AutoScholarQuery_dev_217",
+    "AutoScholarQuery_dev_335",
+    "AutoScholarQuery_dev_682",
+    "AutoScholarQuery_dev_254",
+    "AutoScholarQuery_dev_370",
+    "AutoScholarQuery_dev_126",
+    "AutoScholarQuery_dev_371",
+    "AutoScholarQuery_dev_545",
+    "AutoScholarQuery_dev_667",
+    "AutoScholarQuery_dev_967",
+    "AutoScholarQuery_dev_971"
+  ]
+}

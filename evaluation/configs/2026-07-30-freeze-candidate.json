@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "status": "candidate_not_frozen",
+  "training_free": true,
+  "full_text_index": false,
+  "runtime_gold_access": false,
+  "production_behavior": "existing_search_service",
+  "observation_only_modules": [
+    "action_search_state_contracts",
+    "query_router_constraint_graph",
+    "adaptive_harness_trace",
+    "deterministic_evidence_judge",
+    "context_compiler",
+    "identity_audit"
+  ],
+  "disabled_modules": {
+    "query_evolver": "G6 failed: no Raw Recall gain",
+    "citation_frontier": "G7 failed: no known-positive gain",
+    "adaptive_second_hop": "forbidden because G7 failed",
+    "boundary_critic": "G8 prerequisites absent; model cost not authorized",
+    "set_level_final_ranker": "G9 prerequisites absent; deterministic fallback retained"
+  },
+  "model_policy": {
+    "new_models_added": false,
+    "fine_tuning": false,
+    "paid_model_validation_authorized": false
+  },
+  "quality_evidence": {
+    "fixed_pool_case_count": 3,
+    "fixed_pool_raw_recall_100": 0.3333,
+    "fixed12_quality_status": "usable",
+    "fixed12_quality_eligible_case_count": 12,
+    "fixed12_scored_case_count": 9,
+    "fixed12_raw_recall_100": 0.0,
+    "full_validation_status": "not_run_requires_confirmation",
+    "test_status": "not_run_requires_freeze_and_confirmation"
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "header": {
+    "type": "esummary",
+    "version": "0.3"
+  },
+  "result": {
+    "uids": [
+      "12345678"
+    ],
+    "12345678": {
+      "uid": "12345678",
+      "pubdate": "2024 Jan 15",
+      "epubdate": "",
+      "source": "J Example Med",
+      "authors": [
+        {
+          "name": "Alice Example",
+          "authtype": "Author",
+          "clusterid": ""
+        },
+        {
+          "name": "Bob Johnson",
+          "authtype": "Author",
+          "clusterid": ""
+        }
+      ],
+      "lastauthor": "Johnson B",
+      "title": "  Clinical   depression\n treatment outcomes  ",
+      "sorttitle": "clinical depression treatment outcomes",
+      "volume": "12",
+      "issue": "3",
+      "pages": "100-108",
+      "lang": [
+        "eng"
+      ],
+      "nlmuniqueid": "1234567",
+      "issn": "1234-5678",
+      "essn": "8765-4321",
+      "pubtype": [
+        "Journal Article"
+      ],
+      "recordstatus": "PubMed - indexed for MEDLINE",
+      "pubstatus": "ppublish",
+      "articleids": [
+        {
+          "idtype": "pubmed",
+          "idtypen": 1,
+          "value": "12345678"
+        },
+        {
+          "idtype": "doi",
+          "idtypen": 3,
+          "value": "10.1000/EXAMPLE.PUBMED"
+        },
+        {
+          "idtype": "pmc",
+          "idtypen": 8,
+          "value": "PMC1234567"
+        }
+      ],
+      "history": [],
+      "references": [],
+      "attributes": [],
+      "pmcrefcount": 0,
+      "fulljournalname": "Journal of Example Medicine"
+    }
+  }
+}

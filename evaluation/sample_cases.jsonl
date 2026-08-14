@@ -1,0 +1,6 @@
+{"case_id":"zh-transformer","query":"Attention Is All You Need 论文","relevant_paper_ids":["1706.03762"],"offline_predicted_paper_ids":["1706.03762"],"offline_sourced_paper_ids":["1706.03762"],"api_calls":0,"elapsed_ms":0}
+{"case_id":"zh-bert","query":"BERT: Pre-training of Deep Bidirectional Transformers 论文","relevant_paper_ids":["1810.04805"],"offline_predicted_paper_ids":["1810.04805"],"offline_sourced_paper_ids":["1810.04805"],"api_calls":0,"elapsed_ms":0}
+{"case_id":"en-graph-attention","query":"Graph Attention Networks","relevant_paper_ids":["1710.10903"],"offline_predicted_paper_ids":["1710.10903"],"offline_sourced_paper_ids":["1710.10903"],"api_calls":0,"elapsed_ms":0}
+{"case_id":"en-resnet","query":"Deep Residual Learning for Image Recognition","relevant_paper_ids":["1512.03385"],"offline_predicted_paper_ids":["1512.03385"],"offline_sourced_paper_ids":["1512.03385"],"api_calls":0,"elapsed_ms":0}
+{"case_id":"mixed-gan","query":"Generative Adversarial Networks 生成对抗网络","relevant_paper_ids":["1406.2661"],"offline_predicted_paper_ids":["1406.2661"],"offline_sourced_paper_ids":["1406.2661"],"api_calls":0,"elapsed_ms":0}
+{"case_id":"mixed-adam","query":"Adam: A Method for Stochastic Optimization 优化器","relevant_paper_ids":["1412.6980"],"offline_predicted_paper_ids":["1412.6980"],"offline_sourced_paper_ids":["1412.6980"],"api_calls":0,"elapsed_ms":0}

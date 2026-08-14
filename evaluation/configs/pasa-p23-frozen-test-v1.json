@@ -1,0 +1,77 @@
+{
+  "schema_version": "pasa-p23-frozen-test-v1",
+  "planning_sha": "1cbe838884c7c1390c9d484818d92539aab9d6c2",
+  "frozen_system_sha": "1cbe838884c7c1390c9d484818d92539aab9d6c2",
+  "runtime": {
+    "strategy": "largest_gap_g10",
+    "competition_mode": true,
+    "models": {
+      "selector": "deepseek-v4-flash",
+      "supervisor": "deepseek-v4-flash",
+      "crawler": "deepseek-v4-flash",
+      "selector_review": "deepseek-v4-flash",
+      "ranker": "deepseek-v4-flash"
+    },
+    "thinking": "disabled",
+    "providers": ["crossref", "openalex", "semantic_scholar", "arxiv", "pubmed"],
+    "provider_urls": {
+      "crossref": "https://api.crossref.org/works",
+      "openalex": "https://api.openalex.org/works",
+      "semantic_scholar": "https://api.semanticscholar.org/graph/v1/paper/search",
+      "arxiv": "https://export.arxiv.org/api/query",
+      "pubmed_esearch": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "pubmed_esummary": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi"
+    },
+    "source_candidate_limit": 50,
+    "serper_max_pages": 5,
+    "timeout_seconds": {
+      "connect": 10.0,
+      "read": 20.0,
+      "selector": 45.0,
+      "strong_model": 90.0,
+      "p15r_request": 240.0,
+      "p15r_case": 600.0
+    },
+    "budget": {
+      "competition_api_calls": 500,
+      "competition_model_tokens": 40000,
+      "competition_elapsed_ms": 3600000,
+      "p15r_ranker_input": 20,
+      "p15r_max_output_tokens": 2000
+    },
+    "retry_policy": "infrastructure-only-single-recovery",
+    "p15r_configuration_fingerprint": "62461b4679392c404c19175c8d25253cdea50e6548fca076b1cc0f2aaa09c7dd",
+    "prompt_schema_fingerprints": {
+      "p15r_ranker_prompt": "89cbf6411110e513f48d3807bbd887c0b8e2d4345ea9d105872f1cdc0bee6b44",
+      "p15r_judge_prompt": "bbb5cff77e582a935a53df0bf3d360a716f0f0ce83c5a8abedba001afead5af3",
+      "p15r_ranker_schema": "92321be74c9c5e50395c129b240275df0ca0dffa94ed1c62abdf9e2c0feaac06",
+      "p15r_judge_schema": "c36b226ce6a0fcef0365c29574036ba726792aa96830156f23ce5181dfe5e046"
+    },
+    "source_sha256": {
+      "src/paper_search/literature/search_service.py": "90947b368beeb99083fe9c5c49dd557e83ea712c6a219dd2b0e7fefca573deee",
+      "src/paper_search/ranking/p15_final_ranker.py": "33e7a756d5f891077c755af4ee58108769ebd9026ab425fde7c1e607088fa1be",
+      "src/paper_search/planning/planner.py": "152a478c5e86becd68ffe8260c502240b8906bb80953bb2ab1bfcd59bb56bcbe",
+      "src/paper_search/agents/crawler.py": "a9cd99aeb4ad53d4298c28fb8674a97082e2a4d6bae1c352bf4452bcfc7632be",
+      "src/paper_search/orchestration/search_controller.py": "b177ef4c7ac8efbd304b373b0f0bc6e41bf61bd0909ba047e1c7ee89ee811cd7",
+      "src/paper_search/evaluation/pasa_scorer.py": "af56b1d88fb0c8ffceec2c3269ef97652380c78b1fe7943c40cc8dbc0fa87902"
+    },
+    "scorer_version": "pasa-title-letters-v1"
+  },
+  "auto": {
+    "dataset_id": "pasa-auto-scholar-query-test",
+    "role": "frozen_public_test",
+    "upstream_version": "232428b0c867268c3b8ded90db4d98c1b30501d6",
+    "local_path": "data/evaluation-external/pasa/AutoScholarQuery/test.jsonl",
+    "sha256": null,
+    "available": false
+  },
+  "real": {
+    "dataset_id": "pasa-real-scholar-query-test",
+    "role": "historically_exposed_test",
+    "upstream_version": "232428b0c867268c3b8ded90db4d98c1b30501d6",
+    "local_path": "data/evaluation-external/pasa/RealScholarQuery/test.jsonl",
+    "sha256": "b3b570411ce2399ce4ea145ba9b2d3d0048b248030edeeb44ba95a7e9dc575c2",
+    "available": true
+  },
+  "test_guided": false
+}

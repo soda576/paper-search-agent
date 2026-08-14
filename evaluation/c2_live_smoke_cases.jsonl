@@ -1,0 +1,6 @@
+{"case_id":"zh-transformer","query":"Transformer 原始论文 Attention Is All You Need"}
+{"case_id":"zh-bert","query":"BERT 预训练语言模型原始论文"}
+{"case_id":"en-graph-attention","query":"Graph Attention Networks original paper"}
+{"case_id":"en-resnet","query":"Deep Residual Learning for Image Recognition"}
+{"case_id":"mixed-gan","query":"GAN 生成对抗网络 original paper"}
+{"case_id":"mixed-adam","query":"Adam 优化器 method paper"}

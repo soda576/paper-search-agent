@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "frozen_at": "2026-07-30",
+  "scope": {
+    "split": "validation",
+    "case_ids": [
+      "semantic_2",
+      "metadata_4",
+      "specific_7"
+    ],
+    "whole_run_attempts_per_case": 1,
+    "test_allowed": false,
+    "full_validation_allowed": false
+  },
+  "source": {
+    "asta_bench_revision": "a600dc767f850385f4664772e3ba7a7f8be17d5e",
+    "validation_sha256": "379abc532fa8aa1173e376eef76656cbd346ad8bfc3a479b5e6df1c68ca6b1b1",
+    "project_commit": "3b25358e36d9a7e95a027efc94d8245844d6facb"
+  },
+  "inspect": {
+    "task": "astabench/paper_finder_validation",
+    "solver": "paper_search.evaluation.astabench_inspect_solver@paper_search_solver",
+    "inspect_model": "mockllm/model",
+    "max_connections": 1,
+    "model_api_request_timeout_seconds": 240,
+    "sample_time_limit_seconds": null,
+    "with_asta_tools": true
+  },
+  "search": {
+    "top_k": 50,
+    "crawler_enabled": true,
+    "supervisor_enabled": true,
+    "selector_enabled": true,
+    "semantic_reranker_enabled": false,
+    "query_evolver_source_retained_but_g6_disabled": true,
+    "one_hop_graph_source_retained_but_g7_disabled": true,
+    "budget": {
+      "max_api_calls": 200,
+      "max_rounds": 30,
+      "max_elapsed_ms": 1800000,
+      "max_model_tokens": 1000000
+    }
+  },
+  "models": {
+    "query_augmenter": {
+      "model": "deepseek-v4-pro",
+      "max_output_tokens": 4000,
+      "timeout_seconds": 90,
+      "request_attempts": 1
+    },
+    "crawler": {
+      "model": "deepseek-v4-flash",
+      "max_candidates": 20,
+      "max_decisions": 12,
+      "max_total_tokens": 64000,
+      "max_output_tokens_per_decision": 1500,
+      "timeout_seconds": 45,
+      "request_attempts_per_decision": 1
+    },
+    "supervisor": {
+      "model": "deepseek-v4-pro",
+      "max_output_tokens_per_decision": 4000,
+      "request_attempts_per_decision": 2,
+      "timeout_seconds": 90
+    },
+    "selector": {
+      "model": "deepseek-v4-flash",
+      "max_candidates": 100,
+      "batch_size": 10,
+      "max_batches": 10,
+      "max_total_tokens": 600000,
+      "max_output_tokens_per_batch": 8000,
+      "request_attempts_per_batch": 2,
+      "timeout_seconds": 45
+    },
+    "selector_review": {
+      "model": "deepseek-v4-pro",
+      "max_candidates": 100,
+      "batch_size": 10,
+      "max_batches": 10,
+      "max_total_tokens": 200000,
+      "max_output_tokens_per_batch": 8000,
+      "request_attempts_per_batch": 2,
+      "timeout_seconds": 90
+    }
+  },
+  "retrieval_apis": {
+    "crossref": {
+      "enabled": true,
+      "max_request_attempts": 2
+    },
+    "openalex": {
+      "enabled": true,
+      "max_request_attempts": 2
+    },
+    "semantic_scholar": {
+      "enabled": true,
+      "max_search_request_attempts": 3,
+      "corpus_id_identifier_priority": [
+        "DOI",
+        "ARXIV",
+        "PMID"
+      ],
+      "max_corpus_id_request_attempts": 3
+    },
+    "arxiv": {
+      "enabled": true,
+      "max_request_attempts": 2
+    },
+    "pubmed": {
+      "enabled": true,
+      "request_attempts": 1
+    },
+    "serper": {
+      "enabled": true,
+      "result_limit_per_page": 10,
+      "max_pages": 5,
+      "max_request_attempts_per_page": 2
+    }
+  },
+  "asta_tools_fallback": {
+    "enabled_for_query_types": [
+      "metadata",
+      "specific"
+    ],
+    "condition": "zero results after project search and CorpusID resolution",
+    "tools_in_order": [
+      "search_paper_by_title",
+      "search_papers_by_relevance"
+    ],
+    "max_solver_tool_calls": 2,
+    "max_retries_per_tool_for_429_529_504": 10
+  },
+  "cost_semantics": {
+    "fixed12_e0": "snapshot retrieval path with no model calls; zero model-token cost",
+    "official_agent": "live crawler, supervisor, selector and review-selector calls; model-token and provider/tool costs must be measured",
+    "not_equivalent": true
+  }
+}

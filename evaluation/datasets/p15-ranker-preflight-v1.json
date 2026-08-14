@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "selection_input": "qid_only",
+  "selection_namespace": "p15-ranker-preflight-v1",
+  "fixed_case_ids": [
+    "AutoScholarQuery_dev_283",
+    "AutoScholarQuery_dev_217",
+    "AutoScholarQuery_dev_323"
+  ],
+  "hash_selected_case_ids": [
+    "AutoScholarQuery_dev_418",
+    "AutoScholarQuery_dev_183"
+  ]
+}
