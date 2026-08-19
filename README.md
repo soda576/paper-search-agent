@@ -115,21 +115,9 @@ SELECTOR_MODEL=deepseek-v4-flash
 
 ## 算法架构
 
-```mermaid
-flowchart LR
-    Q["自然语言研究问题"] --> R["Query Router<br/>约束解析与来源路由"]
-    R --> S["Academic Search<br/>Crossref · OpenAlex · S2 · arXiv · PubMed"]
-    R --> E["Query Evolver<br/>一次有界查询演化"]
-    E --> S
-    S --> C["Citation Explorer<br/>3 个种子 · references-only · 一跳"]
-    C --> M["候选池<br/>稳定 ID 去重 · 元数据融合"]
-    S --> M
-    M --> P["Pre-rank Top-100"]
-    P --> F["DeepSeek Flash<br/>Set-level Ranker Top-20"]
-    F --> O["P23 固定输出<br/>Top-10 + additional_items"]
-    O --> A["摘要服务<br/>仅基于已保存摘要 · SQLite 缓存"]
-    O --> K["本地知识库<br/>文件夹 · 筛选 · 持久化"]
-```
+![Training-Free 多 Agent 论文检索架构](docs/assets/multi-agent-architecture.png)
+
+系统由 Paper Search Agent Orchestrator 协调 Query Router、Query Evolver、Academic Search、Citation Explorer、Flash Ranker 与 Abstract Summarizer。模型辅助阶段通过本地安全配置调用 DeepSeek；学术检索访问 Crossref、OpenAlex、Semantic Scholar、arXiv、PubMed 与可选 Serper；Citation Explorer 只从 Semantic Scholar 获取 references-only 引用证据。最终结果、摘要缓存与知识库持久化到本机 SQLite，API Key 仅保存在 Git 忽略的本地配置中。
 
 运行时展示的阶段来自后端任务状态：只有实际开始或完成对应处理后才会更新，不使用前端计时器伪造成功，也不展示模型隐藏思维链。
 
