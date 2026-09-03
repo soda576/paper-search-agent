@@ -2,6 +2,14 @@ import { useState } from "react";
 import type { LibraryFolder, LibraryPaper } from "./api";
 import { PaperCard } from "./PaperCard";
 
+function FolderIcon() {
+  return (
+    <svg className="folder-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+    </svg>
+  );
+}
+
 export function KnowledgeLibraryPage({
   folders,
   papers,
@@ -33,11 +41,16 @@ export function KnowledgeLibraryPage({
   const [editingFolderId, setEditingFolderId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState("");
   const [confirmFolderId, setConfirmFolderId] = useState<number | null>(null);
+  const totalCount = folders.reduce((count, folder) => count + folder.paper_count, 0);
   return (
     <main className="library-main">
       <section className="library-heading">
-        <span className="eyebrow">LOCAL KNOWLEDGE LIBRARY</span>
-        <h1>知识库</h1>
+        <h1>
+          知识库
+          <span className="library-count">
+            {totalCount} 篇 · 全部保存在本机
+          </span>
+        </h1>
         <p>把值得继续阅读的论文保存在本机，用轻量文件夹整理。</p>
       </section>
       <div className="library-layout">
@@ -55,9 +68,10 @@ export function KnowledgeLibraryPage({
           ) : null}
           <button
             type="button"
-            className={selectedFolder === undefined ? "active" : ""}
+            className={`folder-all ${selectedFolder === undefined ? "active" : ""}`}
             onClick={() => onSelectFolder(undefined)}
           >
+            <FolderIcon />
             <span>全部论文</span>
             <small>{folders.reduce((count, folder) => count + folder.paper_count, 0)}</small>
           </button>
@@ -65,6 +79,7 @@ export function KnowledgeLibraryPage({
             <div key={folder.id}>
               <div className={`folder-row ${selectedFolder === folder.id ? "active" : ""}`}>
                 <button type="button" onClick={() => onSelectFolder(folder.id)}>
+                  <FolderIcon />
                   <span>{folder.name}</span><small>{folder.paper_count}</small>
                 </button>
                 {!folder.is_default ? (

@@ -14,6 +14,7 @@ _RUNTIME_ENV_FIELDS = {
     "SELECTOR_BASE_URL": "selector_base_url",
     "SELECTOR_API_KEY": "selector_api_key",
     "SELECTOR_MODEL": "selector_model",
+    "SELECTOR_PROVIDER": "selector_provider",
     "SUPERVISOR_MODEL": "supervisor_model",
     "CRAWLER_MODEL": "crawler_model",
     "SELECTOR_REVIEW_MODEL": "selector_review_model",
@@ -145,6 +146,9 @@ class Settings(BaseModel):
     )
     selector_model: str | None = Field(
         default_factory=lambda: os.getenv("SELECTOR_MODEL")
+    )
+    selector_provider: str | None = Field(
+        default_factory=lambda: os.getenv("SELECTOR_PROVIDER")
     )
     supervisor_model: str | None = Field(
         default_factory=lambda: os.getenv("SUPERVISOR_MODEL")

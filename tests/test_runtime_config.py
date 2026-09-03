@@ -86,3 +86,64 @@ def test_metadata_update_preserves_distinct_role_models(
     assert settings.supervisor_model == "supervisor-model"
     assert settings.crawler_model == "crawler-model"
     assert settings.selector_review_model == "review-model"
+
+
+def test_runtime_config_provider_preset_fills_url_and_roles(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    path = tmp_path / "runtime.env"
+    monkeypatch.setenv("PAPER_SEARCH_KEY_FILE", str(path))
+    store = RuntimeConfigStore(path)
+
+    status = store.update(
+        RuntimeConfigUpdate(
+            selector_provider="zhipu",
+            selector_api_key="zhipu-secret",
+            selector_base_url="https://open.bigmodel.cn/api/paas/v4",
+            selector_model="glm-4.7",
+        )
+    )
+
+    assert status.selector_provider == "zhipu"
+    assert status.model_provider_configured is True
+    assert "zhipu-secret" not in status.model_dump_json()
+    assert len(status.providers) >= 8
+    settings = Settings.for_runtime()
+    assert settings.selector_provider == "zhipu"
+    assert settings.selector_base_url == "https://open.bigmodel.cn/api/paas/v4"
+    assert settings.supervisor_model == "glm-4.7"
+
+
+def test_runtime_config_provider_preset_alone_applies_defaults(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    path = tmp_path / "runtime.env"
+    monkeypatch.setenv("PAPER_SEARCH_KEY_FILE", str(path))
+    store = RuntimeConfigStore(path)
+
+    store.update(RuntimeConfigUpdate(selector_provider="siliconflow", selector_api_key="flow-secret"))
+
+    settings = Settings.for_runtime()
+    assert settings.selector_base_url == "https://api.siliconflow.cn/v1"
+    assert settings.selector_model == "Qwen/Qwen3-235B-A22B"
+    assert settings.supervisor_model == "Qwen/Qwen3-235B-A22B"
+
+
+def test_runtime_config_read_reports_provider_and_catalog(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    path = tmp_path / "runtime.env"
+    path.write_text("SELECTOR_PROVIDER=zhipu\n", encoding="utf-8")
+    monkeypatch.setenv("PAPER_SEARCH_KEY_FILE", str(path))
+
+    status = RuntimeConfigStore(path).read()
+
+    assert status.selector_provider == "zhipu"
+    provider_ids = {provider.id for provider in status.providers}
+    assert {"deepseek", "zhipu", "openai", "kimi", "qwen", "siliconflow", "ollama", "custom"} <= provider_ids
+    ollama = next(provider for provider in status.providers if provider.id == "ollama")
+    assert ollama.requires_api_key is False
+    assert ollama.local is True

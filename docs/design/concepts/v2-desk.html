@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>V2 · 研究台 | 论文研读</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --void:#0C0E11;
+  --panel:#12151A;
+  --panel-2:#171B21;
+  --line:#242A33;
+  --line-2:#2F3742;
+  --fg:#D8DCE3;
+  --fg-2:#8D97A5;
+  --fg-3:#5E6875;
+  --gold:#C9A227;
+  --parch:#E4D5A7;
+  --ok:#5B9E6F;
+  --sans:"IBM Plex Sans","PingFang SC","Hiragino Sans GB",sans-serif;
+  --serif:"Instrument Serif","Noto Serif SC","Songti SC",serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--void);color:var(--fg);font-family:var(--sans);font-size:13.5px;line-height:1.6;-webkit-font-smoothing:antialiased}
+::selection{background:var(--gold);color:#0C0E11}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+
+.app{display:grid;grid-template-columns:216px minmax(0,1fr) 268px;min-height:100vh}
+
+/* ---------- rail ---------- */
+.rail{border-right:1px solid var(--line);padding:22px 0;display:flex;flex-direction:column;gap:26px;position:sticky;top:0;height:100vh}
+.mark{padding:0 22px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.mark .glyph{width:26px;height:26px;border:1px solid var(--gold);color:var(--parch);display:grid;place-items:center;font-family:var(--serif);font-size:15px}
+.mark div b{display:block;font-family:var(--serif);font-size:16.5px;font-weight:400;letter-spacing:.03em;color:#EEF1F5}
+.mark div span{font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;color:var(--fg-3);text-transform:uppercase}
+.grp{padding:0 14px}
+.grp > b{display:block;font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--fg-3);padding:0 8px 9px}
+.item{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:3px;color:var(--fg-2);font-size:13px}
+.item:hover{background:var(--panel);color:var(--fg)}
+.item.on{background:var(--panel-2);color:#EEF1F5;box-shadow:inset 2px 0 0 var(--gold)}
+.item i{font-family:var(--mono);font-style:normal;font-size:10px;color:var(--fg-3);margin-left:auto}
+.rail-foot{margin-top:auto;padding:16px 22px 0;border-top:1px solid var(--line);font-family:var(--mono);font-size:10px;color:var(--fg-3);line-height:1.9}
+.rail-foot .on-air{color:var(--ok)}
+.rail-foot .on-air::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--ok);margin-right:6px}
+
+/* ---------- main ---------- */
+main{padding:0;min-width:0}
+.crumb{display:flex;align-items:center;gap:14px;padding:16px 34px;border-bottom:1px solid var(--line)}
+.crumb h1{margin:0;font-family:var(--serif);font-weight:400;font-size:20px;letter-spacing:.02em;color:#EEF1F5}
+.crumb .sep{color:var(--line-2)}
+.crumb .q{font-family:var(--mono);font-size:11px;color:var(--fg-2)}
+.crumb .rt{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--fg-3)}
+
+.ask{padding:26px 34px 0}
+.ask-box{border:1px solid var(--line-2);background:var(--panel);display:flex;align-items:flex-end;gap:14px;padding:14px 14px 14px 18px}
+.ask-box textarea{flex:1;background:none;border:0;outline:0;resize:none;color:#EEF1F5;font-family:var(--sans);font-size:15px;line-height:1.65}
+.btn{border:1px solid var(--gold);color:var(--parch);padding:8px 16px;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.btn:hover{background:var(--gold);color:#0C0E11}
+.btn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.7}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{border:1px solid var(--line);padding:4px 11px;font-size:12px;color:var(--fg-2);border-radius:2px}
+.chip:hover{border-color:var(--line-2);color:var(--fg)}
+.chip.k{font-family:var(--mono);font-size:10.5px;color:var(--fg-3);letter-spacing:.06em}
+
+/* pipeline */
+.pipe{display:flex;margin:24px 34px 0;border:1px solid var(--line);background:var(--panel)}
+.st{flex:1;padding:11px 14px;border-right:1px solid var(--line);min-width:0}
+.st:last-child{border-right:0}
+.st b{display:block;font-family:var(--mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--fg-3);margin-bottom:5px}
+.st u{text-decoration:none;font-size:12.5px;color:var(--fg);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st em{font-family:var(--mono);font-style:normal;font-size:9.5px;color:var(--ok)}
+
+/* list */
+.list-head{display:flex;align-items:baseline;gap:12px;padding:30px 34px 10px}
+.list-head h2{margin:0;font-family:var(--serif);font-weight:400;font-size:19px;color:#EEF1F5}
+.list-head .cnt{font-family:var(--mono);font-size:10px;color:var(--fg-3);letter-spacing:.08em}
+.list-head .sort{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--fg-2)}
+.list-head .sort b{color:var(--parch);font-weight:400}
+
+.row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:0 16px;padding:16px 34px;border-top:1px solid var(--line)}
+.row:hover{background:#0F1216}
+.row .rk{font-family:var(--mono);font-size:11px;color:var(--fg-3);padding-top:3px}
+.row.open .rk{color:var(--gold)}
+.row h3{margin:0 0 5px;font-size:15px;font-weight:500;line-height:1.45;color:#E7EBF0;letter-spacing:-.005em}
+.row.open h3{font-family:var(--serif);font-weight:400;font-size:20px;line-height:1.35}
+.meta{display:flex;flex-wrap:wrap;gap:0 10px;font-family:var(--mono);font-size:10px;color:var(--fg-3);letter-spacing:.02em}
+.meta span{display:flex;align-items:center;gap:6px}
+.meta span::before{content:"";width:1px;height:8px;background:var(--line-2)}
+.meta span:first-child::before{display:none}
+.meta .v{color:var(--fg-2)}
+.score{font-family:var(--mono);font-size:10px;color:var(--gold);border:1px solid var(--line-2);padding:2px 7px;align-self:start;white-space:nowrap}
+.row .side{display:flex;flex-direction:column;align-items:flex-end;gap:9px}
+.row .body{min-width:0}
+.detail{grid-column:2/4;padding-top:14px;display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:26px}
+.cn{border-left:1px solid var(--gold);padding:1px 0 1px 13px;margin-bottom:13px}
+.cn b{display:block;font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--gold);margin-bottom:5px}
+.cn p{margin:0;font-size:13px;line-height:1.75;color:var(--fg)}
+.en{font-size:12px;line-height:1.7;color:var(--fg-2);margin:0 0 13px}
+.en b{font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--fg-3);display:block;margin-bottom:5px;font-weight:400}
+.ev{border:1px solid var(--line);padding:11px 12px}
+.ev b{display:block;font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--fg-3);margin-bottom:8px}
+.ev ul{margin:0;padding:0;list-style:none;font-family:var(--mono);font-size:10.5px;color:var(--fg-2);line-height:2}
+.ev li::before{content:"·";color:var(--gold);margin-right:7px}
+.row-acts{display:flex;gap:8px;margin-top:14px}
+.tbtn{border:1px solid var(--line-2);padding:5px 12px;font-size:12px;color:var(--fg-2)}
+.tbtn:hover{border-color:var(--fg-3);color:var(--fg)}
+.tbtn.p{border-color:var(--gold);color:var(--parch)}
+.tbtn.p:hover{background:var(--gold);color:#0C0E11}
+
+/* aside */
+aside{border-left:1px solid var(--line);padding:22px 20px;position:sticky;top:0;height:100vh;overflow:auto}
+aside h4{margin:0 0 12px;font-family:var(--mono);font-size:8.5px;letter-spacing:.2em;text-transform:uppercase;color:var(--fg-3);font-weight:400}
+.blk{padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:9px;margin-bottom:7px;font-family:var(--mono);font-size:10px;color:var(--fg-2)}
+.bar span{width:74px;flex:none}
+.bar i{flex:1;height:3px;background:var(--panel-2);position:relative;display:block}
+.bar i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--gold);opacity:.75}
+.yrs{display:flex;align-items:flex-end;gap:3px;height:44px}
+.yrs div{flex:1;background:var(--panel-2);height:var(--h);position:relative}
+.yrs div.hi{background:var(--gold)}
+.yrlab{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--fg-3);margin-top:6px}
+.kv{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--fg-3);padding:5px 0;border-bottom:1px dotted var(--line)}
+.kv b{color:var(--fg);font-weight:400}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <nav class="rail">
+    <div class="mark">
+      <div class="glyph">文</div>
+      <div><b>论文研读</b><span>Paper Search</span></div>
+    </div>
+    <div class="grp">
+      <b>工作区</b>
+      <a class="item on" href="#">检索<i>⌘K</i></a>
+      <a class="item" href="#">知识库<i>32</i></a>
+      <a class="item" href="#">历史<i>8</i></a>
+    </div>
+    <div class="grp">
+      <b>本次会话</b>
+      <a class="item" href="#">正式结果<i>10</i></a>
+      <a class="item" href="#">已生成摘要<i>5</i></a>
+      <a class="item" href="#">已入库<i>2</i></a>
+    </div>
+    <div class="rail-foot">
+      <div class="on-air">api 127.0.0.1:8001</div>
+      <div>model deepseek-v4-flash</div>
+      <div>sources arxiv · s2 · openalex · crossref</div>
+    </div>
+  </nav>
+
+  <main>
+    <div class="crumb">
+      <h1>论文检索</h1><span class="sep">/</span>
+      <span class="q">查找 2017 年提出 Transformer 架构、使用自注意力替代循环网络的论文</span>
+      <span class="rt">job 12 ms · 5 stages</span>
+    </div>
+
+    <div class="ask">
+      <div class="ask-box">
+        <textarea rows="1">查找 2017 年提出 Transformer 架构、使用自注意力替代循环网络的论文</textarea>
+        <button class="btn">Run Search
+          <svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div class="chips">
+        <span class="chip k">约束</span>
+        <span class="chip">年份 = 2017</span>
+        <span class="chip">类型 会议论文</span>
+        <span class="chip">主题 自注意力 / Transformer</span>
+        <span class="chip">+ 添加约束</span>
+      </div>
+    </div>
+
+    <div class="pipe">
+      <div class="st"><b>01 Query Router</b><u>解析 3 项约束</u><em>1 ms</em></div>
+      <div class="st"><b>02 Query Evolver</b><u>扩展 4 个同义检索式</u><em>3 ms</em></div>
+      <div class="st"><b>03 Academic Search</b><u>128 候选 · 4 源</u><em>5 ms</em></div>
+      <div class="st"><b>04 Citation Explorer</b><u>一跳引用 41 篇</u><em>2 ms</em></div>
+      <div class="st"><b>05 Flash Ranker</b><u>集合级重排 Top-10</u><em>1 ms</em></div>
+    </div>
+
+    <div class="list-head">
+      <h2>正式结果</h2>
+      <span class="cnt">TOP 10 / 128 CANDIDATES</span>
+      <span class="sort">排序 <b>重排相关性</b> · 年份 · 被引</span>
+    </div>
+
+    <article class="row open">
+      <div class="rk">01</div>
+      <div class="body">
+        <h3>Attention Is All You Need</h3>
+        <div class="meta">
+          <span class="v">Ashish Vaswani, Noam Shazeer, Niki Parmar 等 8 人</span>
+          <span>NeurIPS 2017</span><span>arXiv:1706.03762</span><span>被引 148,203</span>
+        </div>
+        <div class="detail">
+          <div>
+            <div class="cn"><b>中文摘要 · 基于来源摘要</b><p>提出完全基于注意力机制的 Transformer 架构，以多头自注意力替代循环与卷积网络，在机器翻译任务上以显著更少的训练时间取得当时最优结果。</p></div>
+            <p class="en"><b>Abstract 原文</b>We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely. Experiments on two machine translation tasks show these models to be state of the art…</p>
+            <div class="row-acts">
+              <button class="tbtn p">加入知识库</button>
+              <button class="tbtn">查看论文原站</button>
+              <button class="tbtn">引用导出 BibTeX</button>
+            </div>
+          </div>
+          <div class="ev">
+            <b>匹配依据</b>
+            <ul>
+              <li>标题命中 self-attention</li>
+              <li>摘要含架构替换论述</li>
+              <li>年份符合 2017</li>
+              <li>ABSTRACT 证据级</li>
+              <li>arXiv + S2 + OpenAlex</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="side"><span class="score">1.00</span></div>
+    </article>
+
+    <article class="row">
+      <div class="rk">02</div>
+      <div class="body">
+        <h3>Xception: Deep Learning with Depthwise Separable Convolutions</h3>
+        <div class="meta"><span class="v">François Chollet</span><span>CVPR 2017</span><span>arXiv:1610.02357</span><span>被引 27,410</span></div>
+      </div>
+      <div class="side"><span class="score">0.94</span></div>
+    </article>
+
+    <article class="row">
+      <div class="rk">03</div>
+      <div class="body">
+        <h3>A Structured Self-Attentive Sentence Embedding</h3>
+        <div class="meta"><span class="v">Zhouhan Lin, Minwei Feng, Cicero Nogueira dos Santos 等 4 人</span><span>ICLR 2017</span><span>arXiv:1703.03130</span><span>摘要缺失</span></div>
+      </div>
+      <div class="side"><span class="score">0.91</span></div>
+    </article>
+
+    <article class="row">
+      <div class="rk">04</div>
+      <div class="body">
+        <h3>Convolutional Sequence to Sequence Learning</h3>
+        <div class="meta"><span class="v">Jonas Gehring, Michael Auli, David Grangier 等 4 人</span><span>ACL 2017</span><span>arXiv:1705.03122</span><span>被引 9,120</span></div>
+      </div>
+      <div class="side"><span class="score">0.88</span></div>
+    </article>
+
+    <article class="row">
+      <div class="rk">05</div>
+      <div class="body">
+        <h3>Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer</h3>
+        <div class="meta"><span class="v">Noam Shazeer, Azalia Mirhoseini, Krzysztof Maziarz 等 8 人</span><span>ICLR 2017</span><span>arXiv:1701.06538</span><span>被引 6,441</span></div>
+      </div>
+      <div class="side"><span class="score">0.85</span></div>
+    </article>
+  </main>
+
+  <aside>
+    <div class="blk">
+      <h4>来源分布</h4>
+      <div class="bar"><span>arXiv</span><i style="--w:82%"></i>105</div>
+      <div class="bar"><span>SemanticSch</span><i style="--w:46%"></i>59</div>
+      <div class="bar"><span>OpenAlex</span><i style="--w:31%"></i>40</div>
+      <div class="bar"><span>Crossref</span><i style="--w:19%"></i>24</div>
+    </div>
+    <div class="blk">
+      <h4>年份分布</h4>
+      <div class="yrs">
+        <div style="--h:18%"></div><div style="--h:34%"></div><div style="--h:22%"></div>
+        <div class="hi" style="--h:100%"></div><div style="--h:41%"></div><div style="--h:27%"></div>
+        <div style="--h:15%"></div>
+      </div>
+      <div class="yrlab"><span>2014</span><span>2017</span><span>2020</span></div>
+    </div>
+    <div class="blk">
+      <h4>证据级别</h4>
+      <div class="kv"><span>ABSTRACT</span><b>7</b></div>
+      <div class="kv"><span>METADATA</span><b>3</b></div>
+      <div class="kv"><span>缺摘要</span><b>1</b></div>
+    </div>
+    <div>
+      <h4>模型消耗</h4>
+      <div class="kv"><span>重排调用</span><b>1</b></div>
+      <div class="kv"><span>摘要调用</span><b>5</b></div>
+      <div class="kv"><span>缓存命中</span><b>3</b></div>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

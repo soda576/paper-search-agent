@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 from paper_search.api import create_app
+from paper_search.config import Settings
 from paper_search.library import LibraryService
 from paper_search.literature.search_service import SearchService
 from paper_search.planning.planner import QueryPlanner
@@ -13,6 +14,7 @@ from paper_search.repository import (
     SearchRepository,
     SummaryCacheRepository,
 )
+from paper_search.runtime_config import RuntimeConfigStore
 from paper_search.search_jobs import SearchJobService
 from paper_search.summaries import PaperSummaryService, SummaryProviderResult
 from tests.test_api import FrozenCompetitionController, FrozenP15Client, TwentySource
@@ -65,5 +67,13 @@ app = create_app(
         LibraryRepository(database_path),
         search_repository,
         summary_service,
+    ),
+    runtime_config=RuntimeConfigStore(Path(database_path).parent / "runtime.env"),
+    settings=Settings(
+        data_dir=Path(database_path).parent,
+        selector_provider="custom",
+        selector_base_url="https://fixture.example/v1",
+        selector_api_key="fixture-only-key",
+        selector_model="fixture-model",
     ),
 )

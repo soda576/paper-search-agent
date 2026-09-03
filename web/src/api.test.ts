@@ -8,7 +8,8 @@ import {
   getCapabilities,
   getSearchHistory,
   runSearch,
-  summarizePapers
+  summarizePapers,
+  testModelConnection
 } from "./api";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -103,5 +104,24 @@ describe("paper search API client", () => {
     await expect(runSearch("graph attention")).rejects.toEqual(
       new ApiError("SEARCH_JOB_FAILED", 500, "SEARCH_JOB_FAILED")
     );
+  });
+
+  it("sends connection probes without storing or echoing keys", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ ok: true, latency_ms: 312, model: "glm-4.7", error_code: null, detail: null })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await testModelConnection({
+      base_url: "https://open.bigmodel.cn/api/paas/v4",
+      model: "glm-4.7",
+      api_key: "probe-key"
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/settings/test-connection");
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      base_url: "https://open.bigmodel.cn/api/paas/v4",
+      model: "glm-4.7",
+      api_key: "probe-key"
+    });
+    expect(result.ok).toBe(true);
   });
 });

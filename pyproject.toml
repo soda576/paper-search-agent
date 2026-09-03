@@ -12,8 +12,12 @@ dependencies = [
 
 [project.scripts]
 paper-search = "paper_search.cli:main"
+paper-search-desktop = "paper_search.desktop:main"
 
 [project.optional-dependencies]
+desktop = [
+    "pywebview>=5.4,<7",
+]
 reranker = [
     "flagembedding>=1.4,<2",
     "transformers>=4.51,<5",

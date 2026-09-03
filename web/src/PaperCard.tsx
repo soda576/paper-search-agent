@@ -1,11 +1,12 @@
 import type { LibraryFolder, PaperCandidate, PaperSummary } from "./api";
 
-function paperIdentifier(paper: PaperCandidate): string {
-  if (paper.doi) return `DOI ${paper.doi}`;
-  if (paper.arxiv_id) return `arXiv:${paper.arxiv_id}`;
-  if (paper.pmid) return `PMID ${paper.pmid}`;
-  if (paper.openalex_id) return `OpenAlex ${paper.openalex_id}`;
-  return "来源记录";
+function identifiers(paper: PaperCandidate): string[] {
+  return [
+    paper.doi ? `DOI ${paper.doi}` : null,
+    paper.arxiv_id ? `arXiv:${paper.arxiv_id}` : null,
+    paper.pmid ? `PMID ${paper.pmid}` : null,
+    paper.openalex_id ? `OpenAlex ${paper.openalex_id}` : null
+  ].filter((value): value is string => Boolean(value));
 }
 
 export function cleanAbstract(value: string | null): string {
@@ -43,21 +44,34 @@ export function PaperCard({
   const providers = [...new Set(paper.provenance.map((item) => item.provider))];
   const sourceUrl = paper.landing_url ?? paper.source_url;
   const summaryClass = summary?.status.toLowerCase() ?? (summarizing ? "loading" : "idle");
+  const score = typeof paper.ranking_score === "number" ? paper.ranking_score : null;
+  const reasons = paper.match_reasons.length
+    ? paper.match_reasons
+    : [`${paper.evidence_level} 证据`, paper.relevance_band ?? "待核验"];
   return (
     <article className="paper-card">
-      {rank ? <div className="paper-rank">{String(rank).padStart(2, "0")}</div> : null}
+      {rank ? <div className="paper-rank" aria-hidden="true">{String(rank).padStart(2, "0")}</div> : null}
       <div className="paper-content">
-        <div className="paper-meta">
-          <span>{paper.year ?? "年份未知"}</span>
-          <span>{paper.venue ?? "出版来源未知"}</span>
-          <span>{paperIdentifier(paper)}</span>
-        </div>
         <h2>{paper.title}</h2>
         <p className="paper-authors">
           {paper.authors.length ? paper.authors.join("、") : "作者信息未提供"}
         </p>
+        <p className="paper-id">
+          {identifiers(paper).length ? (
+            identifiers(paper).map((value, index) => (
+              <span key={value}>
+                {index ? <i>·</i> : null}
+                {value}
+              </span>
+            ))
+          ) : (
+            <span>来源记录 · 无公开标识符</span>
+          )}
+        </p>
         <div className={`summary-box summary-${summaryClass}`}>
-          <span>AI 摘要总结</span>
+          <div className="summary-head">
+            <span className="summary-badge">中文摘要</span>
+          </div>
           {summary?.status === "COMPLETED" ? (
             <p>{summary.summary}</p>
           ) : summary?.status === "ABSTRACT_UNAVAILABLE" ? (
@@ -76,20 +90,45 @@ export function PaperCard({
               ) : null}
             </div>
           )}
-          <small>基于论文摘要</small>
         </div>
         <details className="abstract-details">
           <summary>查看摘要原文</summary>
           <p>{cleanAbstract(paper.abstract)}</p>
         </details>
         <div className="reason-list" aria-label="匹配依据">
-          {(paper.match_reasons.length
-            ? paper.match_reasons
-            : [`${paper.evidence_level} 证据`, paper.relevance_band ?? "待核验"]
-          ).map((reason) => (
+          {reasons.map((reason) => (
             <span key={reason}>{reason}</span>
           ))}
         </div>
+      </div>
+      <aside className="paper-aside">
+        <dl className="paper-meta">
+          {paper.venue ? (
+            <>
+              <dt>出处</dt>
+              <dd>{paper.venue}</dd>
+            </>
+          ) : null}
+          <dt>年份</dt>
+          <dd>{paper.year ?? "未知"}</dd>
+          {paper.citation_count ? (
+            <>
+              <dt>被引</dt>
+              <dd>{paper.citation_count}</dd>
+            </>
+          ) : null}
+          <dt>证据</dt>
+          <dd>{paper.evidence_level}</dd>
+        </dl>
+        {score !== null ? (
+          <div className="paper-score">
+            <span className="score-value">{score.toFixed(2)}</span>
+            <span className="score-meter" aria-hidden="true">
+              <i style={{ width: `${Math.max(0, Math.min(1, score)) * 100}%` }} />
+            </span>
+            <span className="score-note">重排相关性</span>
+          </div>
+        ) : null}
         <div className="paper-footer">
           <div className="provider-list">
             {providers.map((provider) => (
@@ -125,7 +164,7 @@ export function PaperCard({
             ) : null}
           </div>
         </div>
-      </div>
+      </aside>
     </article>
   );
 }

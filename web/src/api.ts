@@ -88,6 +88,7 @@ export interface PaperCandidate {
   pmid: string | null;
   openalex_id: string | null;
   landing_url: string | null;
+  citation_count: number | null;
   evidence_level: "METADATA" | "ABSTRACT";
   provenance: Array<{ provider: string; provider_work_id: string; source_url: string }>;
   ranking_score: number | null;
@@ -150,6 +151,18 @@ export interface LibraryPaper {
   added_at: string;
 }
 
+export interface ModelProvider {
+  id: string;
+  label: string;
+  description: string;
+  base_url: string;
+  models: string[];
+  requires_api_key: boolean;
+  local: boolean;
+  glyph: string;
+  color: string;
+}
+
 export interface RuntimeConfigStatus {
   model_provider_configured: boolean;
   openalex_configured: boolean;
@@ -158,9 +171,14 @@ export interface RuntimeConfigStatus {
   ncbi_email_configured: boolean;
   serper_configured: boolean;
   restart_required: boolean;
+  selector_provider: string | null;
+  selector_base_url: string | null;
+  selector_model: string | null;
+  providers: ModelProvider[];
 }
 
 export interface RuntimeConfigUpdate {
+  selector_provider?: string;
   selector_base_url?: string;
   selector_api_key?: string;
   selector_model?: string;
@@ -169,6 +187,20 @@ export interface RuntimeConfigUpdate {
   ncbi_api_key?: string;
   ncbi_email?: string;
   serper_api_key?: string;
+}
+
+export interface ConnectionTestRequest {
+  base_url?: string;
+  api_key?: string;
+  model?: string;
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  latency_ms: number | null;
+  model: string | null;
+  error_code: string | null;
+  detail: string | null;
 }
 
 export class ApiError extends Error {
@@ -212,6 +244,18 @@ export function updateRuntimeSettings(
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
+    signal
+  });
+}
+
+export function testModelConnection(
+  payload: ConnectionTestRequest,
+  signal?: AbortSignal
+): Promise<ConnectionTestResult> {
+  return request("/api/v1/settings/test-connection", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
     signal
   });
 }

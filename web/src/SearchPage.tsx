@@ -5,6 +5,12 @@ import { PaperCard } from "./PaperCard";
 import { SearchHistory } from "./SearchHistory";
 import { SearchProgress } from "./SearchProgress";
 
+const exampleQueries = [
+  "低资源场景的中文医学大模型指令微调方法",
+  "RAG 幻觉抑制的最新方法",
+  "图神经网络在药物发现中的应用，2023 年后"
+];
+
 export function SearchPage({
   query,
   onQueryChange,
@@ -61,23 +67,51 @@ export function SearchPage({
   return (
     <main>
       <section className="search-hero" aria-label="论文检索">
-        <div>
-          <span className="eyebrow">RESEARCH RETRIEVAL</span>
-          <h1>找到真正相关的论文。</h1>
-          <p>描述研究问题、方法、数据集或时间范围。系统会展示可审计的检索阶段与来源证据。</p>
-        </div>
-        <form className="search-form" onSubmit={onSubmit}>
-          <label htmlFor="research-query">研究问题或论文条件</label>
+        <p className="eyebrow">研究问题 · Research Question</p>
+        <h1>
+          把一句研究问题，
+          <br />
+          变成<em>十篇可追溯</em>的论文。
+        </h1>
+        <p className="hero-dek">
+          解析时间与主题约束 · 多源检索 · <b>一次查询演化与一跳引用扩展</b> · 大模型集合级重排
+        </p>
+        <form className="search-card" onSubmit={onSubmit}>
+          <label className="visually-hidden" htmlFor="research-query">
+            研究问题或论文条件
+          </label>
           <textarea
             id="research-query"
             value={query}
+            placeholder="例：查找 2017 年提出 Transformer 架构、使用自注意力替代循环网络的论文"
             onChange={(event) => onQueryChange(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
             rows={3}
           />
-          <button className="search-button" disabled={!query.trim() || state === "loading" || !connected}>
-            {state === "loading" ? "检索中…" : "开始检索"}
-          </button>
+          <div className="search-card-bar">
+            <span className="search-hint">
+              <kbd>⌘</kbd> <kbd>↵</kbd> 开始检索
+            </span>
+            <button className="search-button" disabled={!query.trim() || state === "loading" || !connected}>
+              {state === "loading" ? "检索中…" : "开始检索"}
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
+            </button>
+          </div>
         </form>
+        <div className="search-examples">
+          {exampleQueries.map((example) => (
+            <button key={example} type="button" onClick={() => onQueryChange(example)}>
+              {example}
+            </button>
+          ))}
+        </div>
       </section>
 
       <SearchHistory
@@ -97,12 +131,19 @@ export function SearchPage({
 
       <section className="results-panel" aria-live="polite">
         <div className="results-heading">
-          <div>
-            <span className="eyebrow">PAPERS</span>
+          <div className="results-heading-copy">
             <h2>检索结果</h2>
+            <span className="results-sub">基于多源候选重排 · 附加匹配原因与来源证据</span>
           </div>
-          {state === "complete" ? <span>{papers.length} 篇正式结果</span> : null}
+          {state === "complete" ? <span className="results-count">{papers.length} 篇正式结果</span> : null}
         </div>
+        {state === "complete" ? (
+          <div className="ledger-head" aria-hidden="true">
+            <span>编号</span>
+            <span>题名 · 作者 · 中文摘要</span>
+            <span>出处 / 评分</span>
+          </div>
+        ) : null}
         {state === "ready" ? (
           <div className="empty-state">
             <strong>从一个具体的研究问题开始</strong>

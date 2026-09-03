@@ -1,24 +1,26 @@
-# 智能论文搜索推荐系统
+# 学术鸮 · 智能论文搜索推荐系统
 
-一个面向真实科研问题的 training-free 论文检索工作台。输入自然语言研究问题后，系统会解析时间、主题和论文类型约束，动态检索多个学术元数据源，执行一次查询演化与一跳引用扩展，再通过 DeepSeek Flash 做集合级排序，给出可追溯的 Top-10 结果。
+一个面向真实科研问题的 training-free 论文检索工作台。输入自然语言研究问题后，系统会解析时间、主题和论文类型约束，动态检索多个学术元数据源，执行一次查询演化与一跳引用扩展，再通过大模型做集合级排序，给出可追溯的 Top-10 结果。
 
 项目同时提供本地知识库、中文摘要缓存、检索历史和真实 Agent 阶段进度。它只处理标题、摘要与公开元数据，不下载 PDF，不建设全文或向量索引。
 
+模型服务可一键切换 DeepSeek、智谱 GLM、OpenAI、Kimi、通义千问、硅基流动、Ollama 本地模型或任意 OpenAI 兼容接口；支持打包为可双击运行的 macOS 桌面应用。
+
 ## 界面预览
 
-### 安静、聚焦的论文检索首页
+### 原生 macOS 桌面工作台
 
-![智能论文搜索推荐系统首页](docs/assets/screenshots/home.png)
+![学术鸮 macOS 桌面端深色首页](docs/assets/screenshots/desktop-home-dark.png)
 
-| 可解释的检索结果与摘要 | SQLite 本地知识库 |
+| 浅色主题 | 可解释的检索结果与摘要 |
 |---|---|
-| ![论文检索结果、摘要证据与入库操作](docs/assets/screenshots/search-results.png) | ![支持文件夹与筛选的本地论文知识库](docs/assets/screenshots/knowledge-library.png) |
+| ![学术鸮 macOS 桌面端浅色首页](docs/assets/screenshots/desktop-home.png) | ![桌面端论文检索结果、摘要证据与入库操作](docs/assets/screenshots/desktop-search-results.png) |
 
-### 本地安全配置
+| 多模型服务商设置 | SQLite 本地知识库 |
+|---|---|
+| ![桌面端选择 DeepSeek、智谱 GLM、OpenAI、Kimi、通义千问、硅基流动、Ollama 或自定义接口](docs/assets/screenshots/desktop-settings.png) | ![桌面端支持文件夹与筛选的本地论文知识库](docs/assets/screenshots/desktop-knowledge-library.png) |
 
-![API Key 本地设置面板](docs/assets/screenshots/settings.png)
-
-截图来自真实本地运行版本；检索结果由已保存历史恢复，没有为截图重新调用论文源或模型。设置页只显示配置状态，不显示已保存凭证明文。
+截图来自当前提交重新构建的 `学术鸮.app`；检索结果从本地已保存记录恢复，没有为截图重新调用论文源或模型。设置页只显示配置状态，不显示已保存凭证明文。界面草图与可交互设计原型见 [docs/design/redesign-mockup.html](docs/design/redesign-mockup.html)。
 
 ## 你可以用它做什么
 
@@ -68,6 +70,21 @@ uv run python -m paper_search
 
 默认地址为 `http://127.0.0.1:5173/`，API 为 `http://127.0.0.1:8001/`；终端会打印本次实际采用的地址。
 
+## macOS 桌面应用（可双击运行）
+
+把整套系统打包成一个原生 macOS 应用：双击打开独立窗口，后端 API 与界面全部内嵌，无需终端和浏览器。
+
+```bash
+scripts/build_mac_app.sh
+open dist/学术鸮.app
+```
+
+- 产物为 `dist/学术鸮.app`（约 40 MB），已做 ad-hoc 签名，本机可直接打开；
+- 打包版数据独立存放在 `~/Library/Application Support/paper-search/`（目录名固定，不随应用名变化，升级后仍读到旧数据），与仓库开发数据互不影响；密钥文件权限仍为 `0600`；
+- 首次打开会自动弹出设置面板，选服务商、粘贴 API Key 即可完成初始化；
+- 开发时也可直接 `uv sync --extra desktop && uv run paper-search-desktop`，在本地窗口中运行当前代码；
+- 打包基于 PyInstaller + pywebview（macOS 使用系统 WKWebView），重新构建请先确保 `web/dist` 为最新（脚本已自动构建）。
+
 ## 在 WebUI 配置 API Key
 
 打开页面右上角的齿轮按钮，可以一次填写所有运行配置。保存后的凭证位于：
@@ -80,26 +97,33 @@ data/runtime.env
 
 如果使用统一的 `paper-search` 命令，保存后 API 会自动重载。若你单独运行 Uvicorn，则需要手动重启后端才能应用新配置。
 
-### 到底需要哪些 Key
+### 选择模型服务商
+
+打开页面右上角的模型状态胶囊（或齿轮），在"模型服务"里点选服务商卡片即可。内置预设会自动填充 Base URL 与推荐模型，你只需要粘贴 API Key，并可先点"测试连接"验证：
+
+| 服务商 | Base URL（自动填充） | 默认模型 | 说明 |
+|---|---|---|---|
+| DeepSeek | `https://api.deepseek.com` | `deepseek-v4-flash` | 官方 · V3 / R1 系列 |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4.7` | GLM 系列 · 国内直连 |
+| OpenAI | `https://api.openai.com/v1` | `gpt-5.2` | GPT 系列 · 需国际网络 |
+| Kimi（月之暗面） | `https://api.moonshot.cn/v1` | `kimi-k2-0905-preview` | 长文本 |
+| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-max` | Qwen 系列 · 阿里云百炼 |
+| 硅基流动 | `https://api.siliconflow.cn/v1` | `Qwen/Qwen3-235B-A22B` | 聚合平台 · 一个 Key 多模型 |
+| Ollama | `http://127.0.0.1:11434/v1` | 本机自动发现 | 本机推理 · 零费用 · 数据不出机 |
+| 自定义接口 | 自行填写 | 自行填写 | vLLM / LM Studio / 中转站等 OpenAI 兼容服务 |
+
+所有服务商都走 OpenAI Chat Completions 兼容协议；Router、Evolver、Flash Ranker 与中文摘要会自动跟随当前模型。也可以继续直接填写 Base URL 与模型名（等价于"自定义接口"）。模型调用可能产生费用，项目只记录供应商返回的 Token 使用量，不自行估算账单金额；最终费用以供应商控制台为准。选择 Ollama 时模型调用在本机完成，不产生费用。
+
+### 学术数据源 Key
 
 | 配置 | 必要性 | 用途 | 获取方式 |
 |---|---|---|---|
-| DeepSeek API Key | **完整链路必需** | Router、Evolver、Flash Ranker、中文摘要 | 登录 [DeepSeek 开放平台](https://platform.deepseek.com/api_keys)，创建并复制 API Key；官方 Base URL 为 `https://api.deepseek.com` |
 | OpenAlex API Key | **推荐** | 论文与引用元数据召回 | 登录 [OpenAlex API 设置](https://openalex.org/settings/api) 创建免费 Key；OpenAlex 自 2026-02-13 起要求 API 请求携带 Key |
 | Semantic Scholar API Key | 推荐 | 论文检索与一跳 references 引用扩展 | 在 [Semantic Scholar Academic Graph API](https://www.semanticscholar.org/product/api) 点击 “Request an API Key”，Key 会通过邮件发放 |
 | NCBI API Key | 可选 | 提高 PubMed E-utilities 限速 | 注册/登录 [NCBI Account](https://account.ncbi.nlm.nih.gov/)，进入 Account Settings → API Key Management → Create an API Key；建议同时填写联系邮箱 |
 | Serper API Key | 可选 | 增加 Google Scholar/网页搜索补充召回 | 在 [Serper](https://serper.dev/) 注册后进入 Dashboard 获取 Key；官方提供有限免费查询额度，后续可能计费 |
 
 Crossref 与 arXiv 在本项目当前用法下不需要 API Key。
-
-只填写 DeepSeek API Key 时，系统会自动采用：
-
-```text
-SELECTOR_BASE_URL=https://api.deepseek.com
-SELECTOR_MODEL=deepseek-v4-flash
-```
-
-如果使用其他 OpenAI-compatible 服务，可以在设置中覆盖 Base URL 与模型名。模型调用可能产生费用，项目只记录供应商返回的 Token 使用量，不自行估算账单金额；最终费用以供应商控制台为准。
 
 ## 使用流程
 
@@ -190,7 +214,8 @@ npm run dev
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `GET` | `/health` | 健康检查 |
-| `GET/PUT` | `/api/v1/settings` | 获取脱敏配置状态 / 一次保存本地配置 |
+| `GET/PUT` | `/api/v1/settings` | 获取脱敏配置状态与服务商预设 / 一次保存本地配置 |
+| `POST` | `/api/v1/settings/test-connection` | 用最小对话请求验证模型服务连通性 |
 | `POST` | `/api/v1/search-jobs` | 创建异步检索任务 |
 | `GET` | `/api/v1/search-jobs/{id}` | 获取真实阶段进度 |
 | `POST` | `/api/v1/searches` | 兼容旧同步检索 API |

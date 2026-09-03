@@ -10,6 +10,7 @@ import {
   getCapabilities,
   getFolders,
   getLibraryPapers,
+  getRuntimeSettings,
   getSearch,
   getSearchHistory,
   getSearchResults,
@@ -22,20 +23,35 @@ import {
   type LibraryPaper,
   type PaperCandidate,
   type PaperSummary,
+  type RuntimeConfigStatus,
   type SearchHistoryItem,
   type SearchJob
 } from "./api";
 import { KnowledgeLibraryPage } from "./KnowledgeLibraryPage";
 import { SearchPage } from "./SearchPage";
 import { SettingsPanel } from "./SettingsPanel";
+import {
+  applyAccentPreference,
+  applyThemePreference,
+  loadAccentPreference,
+  loadThemePreference,
+  saveThemePreference,
+  type AccentPreference,
+  type ThemePreference
+} from "./theme";
 
 type SearchState = "ready" | "loading" | "complete" | "empty" | "error";
+type SettingsPane = "model" | "sources" | "appearance" | "data";
 const exampleQuery = "查找 2017 年提出 Transformer 架构、使用自注意力替代循环网络的论文";
 
 export default function App() {
   const [page, setPage] = useState<"search" | "library">("search");
   const [connected, setConnected] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPane, setSettingsPane] = useState<SettingsPane>("model");
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeConfigStatus | null>(null);
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => loadThemePreference());
+  const [accentPreference, setAccentPreference] = useState<AccentPreference>(() => loadAccentPreference());
   const [query, setQuery] = useState(exampleQuery);
   const [searchState, setSearchState] = useState<SearchState>("ready");
   const [searchId, setSearchId] = useState<string | null>(null);
@@ -59,6 +75,37 @@ export default function App() {
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
   const activeRequest = useRef<AbortController | null>(null);
+  const onboarded = useRef(false);
+
+  useEffect(() => {
+    applyThemePreference(themePreference);
+    applyAccentPreference(accentPreference);
+    if (themePreference !== "auto") return;
+    const media = globalThis.matchMedia("(prefers-color-scheme: dark)");
+    const listener = () => applyThemePreference("auto");
+    media.addEventListener("change", listener);
+    return () => media.removeEventListener("change", listener);
+  }, [accentPreference, themePreference]);
+
+  function toggleTheme() {
+    const next: ThemePreference = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    saveThemePreference(next);
+    setThemePreference(next);
+    applyThemePreference(next);
+  }
+
+  function openSettings(pane: SettingsPane = "model") {
+    setSettingsPane(pane);
+    setSettingsOpen(true);
+  }
+
+  async function refreshRuntimeStatus() {
+    try {
+      setRuntimeStatus(await getRuntimeSettings());
+    } catch {
+      // The status chip stays on its last known value when the API restarts.
+    }
+  }
 
   async function refreshFolders() {
     const nextFolders = await getFolders();
@@ -72,6 +119,7 @@ export default function App() {
       try {
         await getCapabilities();
         setConnected(true);
+        await refreshRuntimeStatus();
         return;
       } catch {
         // The CLI restarts the API after the local settings file changes.
@@ -111,18 +159,29 @@ export default function App() {
       getCapabilities(controller.signal),
       getFolders(controller.signal),
       getLibraryPapers(),
-      getSearchHistory(8, controller.signal).catch(() => [])
+      getSearchHistory(8, controller.signal).catch(() => []),
+      getRuntimeSettings(controller.signal).catch(() => null)
     ])
-      .then(([, nextFolders, nextPapers, nextHistory]) => {
+      .then(([, nextFolders, nextPapers, nextHistory, nextStatus]) => {
         setConnected(true);
         setFolders(nextFolders);
         setLibraryPapers(nextPapers);
         setSavedIds(new Set(nextPapers.map((item) => item.paper.id)));
         setHistory(nextHistory);
+        if (nextStatus) setRuntimeStatus(nextStatus);
       })
       .catch(() => setConnected(false));
     return () => controller.abort();
   }, []);
+
+  // First-run onboarding: without a configured model, walk the user into settings once.
+  useEffect(() => {
+    if (onboarded.current || !connected || !runtimeStatus) return;
+    if (!runtimeStatus.model_provider_configured) {
+      onboarded.current = true;
+      openSettings("model");
+    }
+  }, [connected, runtimeStatus]);
 
   useEffect(() => () => activeRequest.current?.abort(), []);
 
@@ -305,21 +364,74 @@ export default function App() {
     await refreshLibrary(selectedFolder, value);
   }
 
+  const activeProviderLabel = runtimeStatus?.providers.find(
+    (provider) => provider.id === runtimeStatus.selector_provider
+  )?.label;
+
   return (
     <div className="app-shell">
       <header className="topbar">
-        <button className="brand" type="button" onClick={() => setPage("search")}>
-          <span aria-hidden="true">文</span><strong>论文研读</strong>
-        </button>
-        <nav aria-label="主导航">
-          <button className={page === "search" ? "active" : ""} type="button" onClick={() => setPage("search")}>论文检索</button>
-          <button className={page === "library" ? "active" : ""} type="button" onClick={() => { setPage("library"); void refreshLibrary(); }}>知识库</button>
-        </nav>
-        <div className="topbar-actions">
-          <span className={`connection ${connected ? "ready" : "error"}`}>{connected ? "后端已连接" : "后端未连接"}</span>
-          <button className="settings-trigger" type="button" onClick={() => setSettingsOpen(true)} aria-label="打开运行设置" title="运行设置">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Zm8 3.3-1.8-1 .1-2.1-2.2-1.3-1.7 1.2-1.8-1-.2-2.1H9.8l-.2 2.1-1.8 1-1.7-1.2-2.2 1.3.1 2.1-1.8 1v2.6l1.8 1-.1 2.1L6.1 19l1.7-1.2 1.8 1 .2 2.1h2.6l.2-2.1 1.8-1 1.7 1.2 2.2-1.3-.1-2.1 1.8-1V12Z" /></svg>
+        <div className="topbar-inner">
+          <button className="brand" type="button" onClick={() => setPage("search")}>
+            <span className="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 1024 1024" focusable="false">
+                <rect x="92" y="92" width="840" height="840" rx="186" fill="#f4efe3" stroke="#2b2823" strokeWidth="16" strokeOpacity=".55" />
+                <g fill="none" stroke="#2b2823" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M302 274L258 156L390 234" strokeWidth="48" />
+                  <path d="M722 274L766 156L634 234" strokeWidth="48" />
+                  <path d="M512 196C352 196 262 322 268 470C274 646 372 806 512 806C652 806 750 646 756 470C762 322 672 196 512 196Z" strokeWidth="56" />
+                  <circle cx="400" cy="428" r="66" fill="#f4efe3" strokeWidth="32" />
+                  <circle cx="624" cy="428" r="66" fill="#f4efe3" strokeWidth="32" />
+                  <circle cx="400" cy="428" r="30" fill="#2b2823" stroke="none" />
+                  <circle cx="624" cy="428" r="30" fill="#2b2823" stroke="none" />
+                  <path d="M512 486L466 566L558 566Z" strokeWidth="34" />
+                  <path d="M214 818L810 818" strokeWidth="52" />
+                </g>
+              </svg>
+            </span>
+            <span className="brand-text">
+              <strong>学术鸮</strong>
+              <small>本地论文检索工作台</small>
+            </span>
           </button>
+          <nav className="nav" aria-label="主导航">
+            <button className={page === "search" ? "active" : ""} type="button" onClick={() => setPage("search")}>论文检索</button>
+            <button className={page === "library" ? "active" : ""} type="button" onClick={() => { setPage("library"); void refreshLibrary(); }}>知识库</button>
+          </nav>
+          <div className="topbar-actions">
+            <span className={`connection ${connected ? "ready" : "error"}`}>{connected ? "后端已连接" : "后端未连接"}</span>
+            <button
+              className="model-chip"
+              type="button"
+              onClick={() => openSettings("model")}
+              title="当前模型服务 · 点击配置"
+            >
+              <span className="dot" aria-hidden="true" />
+              {runtimeStatus?.model_provider_configured
+                ? runtimeStatus.selector_model ?? "已配置模型"
+                : "配置模型服务"}
+              {activeProviderLabel ? <span className="who">· {activeProviderLabel}</span> : null}
+            </button>
+            <button
+              className="icon-btn theme-toggle"
+              type="button"
+              onClick={toggleTheme}
+              aria-label="切换深浅主题"
+              title="切换深浅主题"
+            >
+              <svg className="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" /></svg>
+              <svg className="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+            </button>
+            <button
+              className="icon-btn settings-trigger"
+              type="button"
+              onClick={() => openSettings("model")}
+              aria-label="打开运行设置"
+              title="运行设置"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Zm8 3.3-1.8-1 .1-2.1-2.2-1.3-1.7 1.2-1.8-1-.2-2.1H9.8l-.2 2.1-1.8 1-1.7-1.2-2.2 1.3.1 2.1-1.8 1v2.6l1.8 1-.1 2.1L6.1 19l1.7-1.2 1.8 1 .2 2.1h2.6l.2-2.1 1.8-1 1.7 1.2 2.2-1.3-.1-2.1 1.8-1V12Z" /></svg>
+            </button>
+          </div>
         </div>
       </header>
       {page === "search" ? (
@@ -366,7 +478,19 @@ export default function App() {
           onRemovePaper={(paperId) => void removeLibraryPaper(paperId).then(() => refreshLibrary())}
         />
       )}
-      <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} onSaved={() => void reconnectAfterSettingsSave()} />
+      <SettingsPanel
+        open={settingsOpen}
+        initialPane={settingsPane}
+        themePreference={themePreference}
+        accentPreference={accentPreference}
+        onThemeChange={setThemePreference}
+        onAccentChange={(preference) => {
+          setAccentPreference(preference);
+          applyAccentPreference(preference);
+        }}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={() => void reconnectAfterSettingsSave()}
+      />
     </div>
   );
 }

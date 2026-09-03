@@ -16,3 +16,9 @@ web/dist/
 web/test-results/
 web/playwright-report/
 web/*.tsbuildinfo
+build/
+dist/
+packaging/icon.iconset/
+packaging/icon_1024.png
+packaging/icon_micro_1024.png
+*.spec.bak

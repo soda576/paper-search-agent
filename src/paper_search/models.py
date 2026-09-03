@@ -222,6 +222,7 @@ class SystemCapabilities(BaseModel):
 
 
 class RuntimeConfigUpdate(BaseModel):
+    selector_provider: str | None = Field(default=None, max_length=40)
     selector_base_url: str | None = Field(default=None, max_length=500)
     selector_api_key: str | None = Field(default=None, max_length=500)
     selector_model: str | None = Field(default=None, max_length=120)
@@ -239,6 +240,18 @@ class RuntimeConfigUpdate(BaseModel):
         return value
 
 
+class ModelProviderRead(BaseModel):
+    id: str
+    label: str
+    description: str
+    base_url: str
+    models: list[str]
+    requires_api_key: bool = True
+    local: bool = False
+    glyph: str
+    color: str
+
+
 class RuntimeConfigRead(BaseModel):
     model_provider_configured: bool
     openalex_configured: bool
@@ -247,3 +260,28 @@ class RuntimeConfigRead(BaseModel):
     ncbi_email_configured: bool
     serper_configured: bool
     restart_required: bool = False
+    selector_provider: str | None = None
+    selector_base_url: str | None = None
+    selector_model: str | None = None
+    providers: list[ModelProviderRead] = Field(default_factory=list)
+
+
+class ConnectionTestRequest(BaseModel):
+    base_url: str | None = Field(default=None, max_length=500)
+    api_key: str | None = Field(default=None, max_length=500)
+    model: str | None = Field(default=None, max_length=120)
+
+    @field_validator("*")
+    @classmethod
+    def reject_multiline_values(cls, value):
+        if isinstance(value, str) and ("\n" in value or "\r" in value):
+            raise ValueError("Configuration values must be single-line")
+        return value
+
+
+class ConnectionTestRead(BaseModel):
+    ok: bool
+    latency_ms: int | None = Field(default=None, ge=0)
+    model: str | None = None
+    error_code: str | None = None
+    detail: str | None = None

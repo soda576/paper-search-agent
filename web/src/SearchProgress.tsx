@@ -49,11 +49,11 @@ export function SearchProgress({
   return (
     <section className={`progress-panel ${expanded ? "expanded" : "collapsed"}`}>
       <button className="progress-toggle" type="button" onClick={onToggle} aria-expanded={expanded}>
-        <span>
+        <span className="toggle-copy">
           <strong>检索过程</strong>
           <small>
             {job.status === "completed"
-              ? `完成 ${finished} 个检索阶段 · ${formatDuration(elapsed)}`
+              ? `全部完成 · ${finished} 个阶段 · ${formatDuration(elapsed)} · 状态来自后端真实任务`
               : job.status === "failed"
                 ? `检索中断 · ${job.error_code ?? "未知错误"}`
                 : "正在执行真实检索阶段"}
@@ -64,8 +64,16 @@ export function SearchProgress({
       {expanded ? (
         <ol className="stage-list">
           {stages.map((stage, index) => (
-            <li key={stage.key} className={`stage-${stage.status}`}>
-              <span className="stage-index">{String(index + 1).padStart(2, "0")}</span>
+            <li key={stage.key} className={`stage-item stage-${stage.status}`}>
+              <span className="stage-index" aria-hidden="true">
+                {stage.status === "completed" ? (
+                  <svg viewBox="0 0 24 24">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                ) : (
+                  String(index + 1).padStart(2, "0")
+                )}
+              </span>
               <span className="stage-copy">
                 <strong>{stage.label}</strong>
                 <small>{stage.summary}</small>

@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>V3 · 索引 | 论文研读</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F2F1EC;
+  --white:#FFFFFF;
+  --ink:#0E1420;
+  --ink-2:#4A5361;
+  --ink-3:#8A93A0;
+  --rule:#D5D3CA;
+  --rule-2:#BFBCB1;
+  --blue:#123A63;
+  --blue-2:#1D5C99;
+  --sig:#C1440E;
+  --sans:"Archivo","Noto Sans SC","PingFang SC",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --col:1px solid var(--rule);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:13.5px;-webkit-font-smoothing:antialiased}
+::selection{background:var(--blue);color:#fff}
+a{color:inherit;text-decoration:none}
+button{font:inherit;cursor:pointer}
+
+/* header */
+header{background:var(--white);border-bottom:1.5px solid var(--ink)}
+.hdr{max-width:1360px;margin:0 auto;padding:0 32px;height:58px;display:flex;align-items:center;gap:0}
+.logo{display:flex;align-items:center;gap:11px;padding-right:28px;border-right:var(--col);height:58px}
+.logo .sq{width:22px;height:22px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+.logo b{font-size:15px;font-weight:700;letter-spacing:.01em}
+.logo span{font-family:var(--mono);font-size:9px;color:var(--ink-3);letter-spacing:.16em;text-transform:uppercase}
+nav{display:flex;height:58px;margin-left:8px}
+nav a{display:flex;align-items:center;padding:0 20px;font-size:13px;font-weight:500;color:var(--ink-2);border-right:var(--col)}
+nav a.on{color:var(--ink);background:var(--bg);box-shadow:inset 0 -2px 0 var(--sig);font-weight:700}
+.hdr-r{margin-left:auto;display:flex;align-items:center;gap:0;height:58px}
+.stat{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);padding:0 18px;border-left:var(--col);height:100%}
+.stat i{width:6px;height:6px;background:var(--blue-2);border-radius:50%;display:block}
+.ib{width:58px;height:58px;border-left:var(--col);display:grid;place-items:center;background:none;border-top:0;border-right:0;border-bottom:0;color:var(--ink-2)}
+.ib:hover{background:var(--bg);color:var(--ink)}
+.ib svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5}
+
+/* grid */
+.wrap{max-width:1360px;margin:0 auto;padding:0 32px}
+.grid{display:grid;grid-template-columns:378px minmax(0,1fr);background:var(--white);border:var(--col);border-top:0;min-height:600px}
+.left{border-right:1.5px solid var(--ink);padding:0 0 28px}
+.right{min-width:0}
+
+/* left: query */
+.mod{padding:22px 24px;border-bottom:var(--col)}
+.mod:last-child{border-bottom:0}
+.lbl{font-family:var(--mono);font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-3);display:flex;align-items:center;gap:8px;margin-bottom:13px}
+.lbl b{color:var(--ink);font-weight:500}
+.lbl::after{content:"";flex:1;height:1px;background:var(--rule)}
+.q{border:1.5px solid var(--ink);background:var(--white)}
+.q textarea{width:100%;border:0;outline:0;resize:none;background:none;font-family:var(--sans);font-size:15px;font-weight:500;line-height:1.6;color:var(--ink);padding:14px 14px 10px;height:92px}
+.q .foot{display:flex;align-items:center;gap:10px;border-top:1px solid var(--rule);padding:9px 10px 9px 14px;background:var(--bg)}
+.q .foot em{font-family:var(--mono);font-style:normal;font-size:9.5px;color:var(--ink-3);letter-spacing:.06em}
+.q .foot button{margin-left:auto;background:var(--ink);color:#fff;border:0;padding:8px 15px;font-size:12.5px;font-weight:600;letter-spacing:.02em;display:flex;align-items:center;gap:8px}
+.q .foot button:hover{background:var(--sig)}
+.q .foot button svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
+.tag-l{display:flex;flex-wrap:wrap;gap:5px}
+.tag{border:1px solid var(--rule-2);background:var(--white);padding:4px 9px;font-size:11.5px;color:var(--ink-2)}
+.tag b{font-family:var(--mono);font-weight:500;color:var(--blue);font-size:11px}
+.tag.add{border-style:dashed;color:var(--ink-3)}
+
+/* left: pipeline */
+.pl{display:flex;flex-direction:column;gap:0}
+.pl .r{display:grid;grid-template-columns:26px 1fr auto;gap:11px;align-items:center;padding:8px 0;border-bottom:1px dotted var(--rule-2)}
+.pl .r:last-child{border-bottom:0}
+.pl .n{font-family:var(--mono);font-size:9.5px;color:var(--ink-3)}
+.pl .t{font-size:12.5px;color:var(--ink)}
+.pl .t s{text-decoration:none;color:var(--ink-3);font-size:11.5px;display:block}
+.pl .d{font-family:var(--mono);font-size:9.5px;color:var(--blue-2)}
+
+/* left: history */
+.hi{display:flex;gap:10px;padding:7px 0;border-bottom:1px dotted var(--rule-2);align-items:baseline}
+.hi:last-child{border-bottom:0}
+.hi time{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);flex:none;width:56px}
+.hi p{margin:0;font-size:12px;color:var(--ink-2);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hi:hover p{color:var(--blue)}
+
+/* right: results */
+.rhd{display:flex;align-items:center;gap:14px;padding:16px 26px;border-bottom:1.5px solid var(--ink);background:var(--bg)}
+.rhd h2{margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.rhd .pill{font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);border:1px solid var(--rule-2);padding:3px 8px}
+.rhd .pill b{color:var(--sig);font-weight:500}
+.rhd .tools{margin-left:auto;display:flex;gap:0;border:1px solid var(--rule-2)}
+.rhd .tools button{background:var(--white);border:0;border-left:1px solid var(--rule-2);padding:5px 11px;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.rhd .tools button:first-child{border-left:0}
+.rhd .tools button.on{background:var(--ink);color:#fff}
+
+/* column header */
+.thead{display:grid;grid-template-columns:44px minmax(0,1fr) 150px 92px;gap:0 16px;padding:8px 26px;border-bottom:1px solid var(--ink);background:var(--white)}
+.thead span{font-family:var(--mono);font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3)}
+.thead span:last-child{text-align:right}
+
+.rec{display:grid;grid-template-columns:44px minmax(0,1fr) 150px 92px;gap:0 16px;padding:18px 26px;border-bottom:var(--col);background:var(--white)}
+.rec:hover{background:#FAFAF7}
+.rec .no{font-family:var(--mono);font-size:13px;color:var(--ink-3);padding-top:2px}
+.rec:hover .no{color:var(--sig)}
+.rec h3{margin:0 0 4px;font-size:15.5px;font-weight:600;line-height:1.38;letter-spacing:-.012em}
+.rec h3 a:hover{color:var(--blue);border-bottom:1px solid var(--blue)}
+.rec .au{margin:0 0 9px;font-size:12px;color:var(--ink-2)}
+.rec .id{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);letter-spacing:.02em;margin-bottom:11px;line-height:1.7}
+.rec .id b{color:var(--ink-2);font-weight:400}
+.cn{border-left:2px solid var(--blue);background:#F7F8F6;padding:8px 12px;margin-bottom:10px;font-size:12.5px;line-height:1.68;color:var(--ink-2)}
+.cn em{font-family:var(--mono);font-style:normal;font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--blue);display:block;margin-bottom:3px}
+.why{display:flex;flex-wrap:wrap;gap:4px 6px}
+.why span{font-family:var(--mono);font-size:9.5px;color:var(--ink-2);background:var(--bg);padding:2px 6px}
+.why span::before{content:"#";color:var(--ink-3);margin-right:3px}
+.src{font-size:12px;color:var(--ink-2);line-height:1.65}
+.src dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-family:var(--mono);font-size:10px}
+.src dt{color:var(--ink-3);letter-spacing:.06em}
+.src dd{margin:0;color:var(--ink)}
+.sc{text-align:right}
+.sc .v{font-family:var(--mono);font-size:15px;font-weight:500;color:var(--ink);letter-spacing:-.02em}
+.sc .meter{height:3px;background:var(--rule);margin:6px 0 10px;position:relative}
+.sc .meter i{position:absolute;inset:0 auto 0 0;background:var(--blue);display:block}
+.sc .acts{display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.sc .acts button{background:none;border:1px solid var(--rule-2);padding:4px 9px;font-size:11px;color:var(--ink-2);white-space:nowrap}
+.sc .acts button:hover{border-color:var(--ink);color:var(--ink)}
+.sc .acts button.k{border-color:var(--blue);color:var(--blue)}
+.sc .acts button.k:hover{background:var(--blue);color:#fff}
+.sc .acts a{font-family:var(--mono);font-size:9.5px;color:var(--ink-3);text-decoration:underline;text-underline-offset:2px}
+
+.tail{padding:16px 26px;display:flex;align-items:center;gap:14px;background:var(--bg)}
+.tail button{background:none;border:1.5px solid var(--ink);padding:8px 18px;font-size:12.5px;font-weight:600}
+.tail button:hover{background:var(--ink);color:#fff}
+.tail span{font-family:var(--mono);font-size:10px;color:var(--ink-3);letter-spacing:.06em}
+
+footer{max-width:1360px;margin:0 auto;padding:14px 32px 40px;display:flex;gap:22px;font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+footer span::before{content:"—";margin-right:8px;color:var(--rule-2)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hdr">
+    <div class="logo"><div class="sq">文</div><b>论文研读</b><span>Paper&nbsp;Search</span></div>
+    <nav>
+      <a class="on" href="#">论文检索</a>
+      <a href="#">知识库</a>
+      <a href="#">检索历史</a>
+    </nav>
+    <div class="hdr-r">
+      <div class="stat"><i></i>Backend :8001</div>
+      <div class="stat">DeepSeek · v4-flash</div>
+      <button class="ib" title="设置"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg></button>
+      <button class="ib" title="主题"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17Z" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<div class="grid">
+
+  <div class="left">
+    <div class="mod">
+      <div class="lbl"><b>01</b>研究问题</div>
+      <div class="q">
+        <textarea>查找 2017 年提出 Transformer 架构、使用自注意力替代循环网络的论文</textarea>
+        <div class="foot">
+          <em>⌘ ↵</em>
+          <button>开始检索<svg viewBox="0 0 24 24"><path d="M5 12h13M12 6l6 6-6 6"/></svg></button>
+        </div>
+      </div>
+      <div class="tag-l" style="margin-top:12px">
+        <span class="tag">示例 <b>Transformer</b></span>
+        <span class="tag">示例 <b>RAG 幻觉</b></span>
+        <span class="tag">示例 <b>医学大模型</b></span>
+      </div>
+    </div>
+
+    <div class="mod">
+      <div class="lbl"><b>02</b>解析约束</div>
+      <div class="tag-l">
+        <span class="tag">年份 <b>2017</b></span>
+        <span class="tag">类型 <b>会议</b></span>
+        <span class="tag">主题 <b>self-attention</b></span>
+        <span class="tag">对比 <b>循环网络</b></span>
+        <span class="tag add">+ 约束</span>
+      </div>
+    </div>
+
+    <div class="mod">
+      <div class="lbl"><b>03</b>执行阶段 <span style="margin-left:auto;color:var(--blue-2);letter-spacing:.1em">12 MS</span></div>
+      <div class="pl">
+        <div class="r"><span class="n">01</span><span class="t">Query Router<s>时间 / 主题 / 类型</s></span><span class="d">1ms</span></div>
+        <div class="r"><span class="n">02</span><span class="t">Query Evolver<s>4 个同义检索式</s></span><span class="d">3ms</span></div>
+        <div class="r"><span class="n">03</span><span class="t">Academic Search<s>4 源 · 128 候选</s></span><span class="d">5ms</span></div>
+        <div class="r"><span class="n">04</span><span class="t">Citation Explorer<s>一跳引用 41 篇</s></span><span class="d">2ms</span></div>
+        <div class="r"><span class="n">05</span><span class="t">Flash Ranker<s>集合级重排 Top-10</s></span><span class="d">1ms</span></div>
+      </div>
+    </div>
+
+    <div class="mod">
+      <div class="lbl"><b>04</b>最近检索 <span style="margin-left:auto">8 条</span></div>
+      <div class="hi"><time>08-29 21:40</time><p>低资源场景的中文医学大模型指令微调方法</p></div>
+      <div class="hi"><time>08-29 15:12</time><p>RAG 幻觉抑制的最新方法，优先 2024 年后综述</p></div>
+      <div class="hi"><time>08-28 10:03</time><p>图神经网络在药物发现中的应用，2023 年后</p></div>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="rhd">
+      <h2>检索结果</h2>
+      <span class="pill">正式 <b>10</b> / 候选 128</span>
+      <div class="tools">
+        <button class="on">重排相关性</button>
+        <button>年份</button>
+        <button>被引</button>
+        <button>仅已入库</button>
+      </div>
+    </div>
+    <div class="thead">
+      <span>No.</span><span>题名 / 作者 / 摘要证据</span><span>出处</span><span>评分</span>
+    </div>
+
+    <article class="rec">
+      <div class="no">01</div>
+      <div>
+        <h3><a href="#">Attention Is All You Need</a></h3>
+        <p class="au">Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit 等 8 人</p>
+        <div class="id">arXiv:1706.03762 · <b>DOI 10.5555/3295222</b> · 摘要 1,204 词</div>
+        <div class="cn"><em>中文摘要 · 基于来源摘要</em>提出完全基于注意力机制的 Transformer 架构，以多头自注意力替代循环与卷积网络，在机器翻译上以显著更少训练时间取得当时最优结果。</div>
+        <div class="why"><span>标题命中 self-attention</span><span>摘要含架构替换</span><span>年份符合 2017</span><span>ABSTRACT 证据</span></div>
+      </div>
+      <div class="src">
+        <dl><dt>VENUE</dt><dd>NeurIPS</dd><dt>YEAR</dt><dd>2017</dd><dt>CITED</dt><dd>148,203</dd><dt>SOURCE</dt><dd>arXiv + 3</dd></dl>
+      </div>
+      <div class="sc">
+        <div class="v">1.00</div>
+        <div class="meter"><i style="width:100%"></i></div>
+        <div class="acts">
+          <button class="k">加入知识库</button>
+          <a href="#">论文原站 ↗</a>
+        </div>
+      </div>
+    </article>
+
+    <article class="rec">
+      <div class="no">02</div>
+      <div>
+        <h3><a href="#">Xception: Deep Learning with Depthwise Separable Convolutions</a></h3>
+        <p class="au">François Chollet</p>
+        <div class="id">arXiv:1610.02357 · DOI 10.1109/CVPR.2017.126</div>
+        <div class="cn"><em>中文摘要 · 基于来源摘要</em>论证极端化深度可分离卷积可视为 1×1 与 3×3 卷积的中间态，其通道建模方式与注意力机制存在结构对应关系。</div>
+        <div class="why"><span>语义相近：结构替换</span><span>引用图谱一跳</span><span>待核验</span></div>
+      </div>
+      <div class="src">
+        <dl><dt>VENUE</dt><dd>CVPR</dd><dt>YEAR</dt><dd>2017</dd><dt>CITED</dt><dd>27,410</dd><dt>SOURCE</dt><dd>OpenAlex + 1</dd></dl>
+      </div>
+      <div class="sc">
+        <div class="v">0.94</div>
+        <div class="meter"><i style="width:94%"></i></div>
+        <div class="acts"><button class="k">加入知识库</button><a href="#">论文原站 ↗</a></div>
+      </div>
+    </article>
+
+    <article class="rec">
+      <div class="no">03</div>
+      <div>
+        <h3><a href="#">A Structured Self-Attentive Sentence Embedding</a></h3>
+        <p class="au">Zhouhan Lin, Minwei Feng, Cicero Nogueira dos Santos, Mo Yu 等 4 人</p>
+        <div class="id">arXiv:1703.03130 · 来源未提供摘要</div>
+        <div class="cn" style="border-left-color:var(--rule-2);background:var(--bg)"><em style="color:var(--ink-3)">中文摘要</em>缺摘要不调用模型 · 可先查看元数据证据后再生成。</div>
+        <div class="why"><span>标题命中 self-attentive</span><span>年份符合 2017</span><span>METADATA 证据</span></div>
+      </div>
+      <div class="src">
+        <dl><dt>VENUE</dt><dd>ICLR</dd><dt>YEAR</dt><dd>2017</dd><dt>CITED</dt><dd>6,982</dd><dt>SOURCE</dt><dd>arXiv</dd></dl>
+      </div>
+      <div class="sc">
+        <div class="v">0.91</div>
+        <div class="meter"><i style="width:91%"></i></div>
+        <div class="acts"><button>生成摘要</button><button class="k">加入知识库</button><a href="#">论文原站 ↗</a></div>
+      </div>
+    </article>
+
+    <article class="rec">
+      <div class="no">04</div>
+      <div>
+        <h3><a href="#">Convolutional Sequence to Sequence Learning</a></h3>
+        <p class="au">Jonas Gehring, Michael Auli, David Grangier, Denis Yarats 等 4 人</p>
+        <div class="id">arXiv:1705.03122 · DOI 10.18653/v1/P17-1017</div>
+        <div class="cn"><em>中文摘要 · 基于来源摘要</em>以自注意力卷积层替代循环结构建模序列依赖，在翻译与形态重构任务上接近循环模型质量并显著加快训练。</div>
+        <div class="why"><span>摘要含替代循环结构</span><span>年份符合 2017</span><span>ABSTRACT 证据</span></div>
+      </div>
+      <div class="src">
+        <dl><dt>VENUE</dt><dd>ACL</dd><dt>YEAR</dt><dd>2017</dd><dt>CITED</dt><dd>9,120</dd><dt>SOURCE</dt><dd>arXiv + 2</dd></dl>
+      </div>
+      <div class="sc">
+        <div class="v">0.88</div>
+        <div class="meter"><i style="width:88%"></i></div>
+        <div class="acts"><button class="k">已入库</button><a href="#">论文原站 ↗</a></div>
+      </div>
+    </article>
+
+    <div class="tail">
+      <button>展开其余 7 篇相关论文</button>
+      <span>候选池 128 · 引用扩展 41 · 已去重 12</span>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<footer>
+  <span>Training-free 检索</span><span>仅处理标题摘要与公开元数据</span><span>不下载 PDF</span><span>SQLite 本地知识库</span>
+</footer>
+
+</body>
+</html>

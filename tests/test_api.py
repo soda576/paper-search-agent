@@ -449,3 +449,80 @@ async def test_runtime_settings_endpoint_never_returns_secret_values(tmp_path, m
     assert "secret" not in saved.text
     assert status_response.status_code == 200
     assert "secret" not in status_response.text
+
+
+@pytest.mark.asyncio
+async def test_connection_probe_reports_success_and_never_echoes_keys(tmp_path, monkeypatch) -> None:
+    key_file = tmp_path / "runtime.env"
+    monkeypatch.setenv("PAPER_SEARCH_KEY_FILE", str(key_file))
+    app = build_default_app(Settings(data_dir=tmp_path))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("Authorization") == "Bearer good-key":
+            return httpx.Response(200, json={"choices": [{"message": {"content": "pong"}}]})
+        return httpx.Response(401, json={"error": {"message": "invalid key"}})
+
+    app.state.model_connection_transport = httpx.MockTransport(handler)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        success = await client.post(
+            "/api/v1/settings/test-connection",
+            json={
+                "base_url": "https://model.example/v1",
+                "api_key": "good-key",
+                "model": "test-model",
+            },
+        )
+        failure = await client.post(
+            "/api/v1/settings/test-connection",
+            json={
+                "base_url": "https://model.example/v1",
+                "api_key": "bad-key",
+                "model": "test-model",
+            },
+        )
+        missing = await client.post("/api/v1/settings/test-connection", json={})
+
+    assert success.status_code == 200
+    assert success.json()["ok"] is True
+    assert success.json()["model"] == "test-model"
+    assert failure.status_code == 200
+    assert failure.json()["ok"] is False
+    assert failure.json()["error_code"] == "INVALID_API_KEY"
+    assert missing.json()["error_code"] == "MISSING_CONFIGURATION"
+    for response in (success, failure, missing):
+        assert "good-key" not in response.text
+        assert "bad-key" not in response.text
+
+
+@pytest.mark.asyncio
+async def test_connection_probe_falls_back_to_stored_key(tmp_path, monkeypatch) -> None:
+    key_file = tmp_path / "runtime.env"
+    monkeypatch.setenv("PAPER_SEARCH_KEY_FILE", str(key_file))
+    app = build_default_app(
+        Settings(
+            data_dir=tmp_path,
+            selector_base_url="https://model.example/v1",
+            selector_api_key="stored-secret",
+            selector_model="stored-model",
+        )
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("Authorization") == "Bearer stored-secret":
+            return httpx.Response(200, json={})
+        return httpx.Response(401)
+
+    app.state.model_connection_transport = httpx.MockTransport(handler)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/settings/test-connection",
+            json={"base_url": "https://model.example/v1", "model": "stored-model"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert "stored-secret" not in response.text

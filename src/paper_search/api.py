@@ -13,7 +13,10 @@ from paper_search.literature.search_service import (
     SearchCapabilityUnavailable,
     SearchService,
 )
+from paper_search.model_connection import test_model_connection
 from paper_search.models import (
+    ConnectionTestRead,
+    ConnectionTestRequest,
     CreateSearch,
     LibraryFolderCreate,
     LibraryFolderRead,
@@ -35,6 +38,7 @@ from paper_search.repository import LibraryRepository, SearchJobRepository, Summ
 from paper_search.runtime_config import RuntimeConfigStore
 from paper_search.search_jobs import SearchJobService
 from paper_search.summaries import OpenAICompatibleSummaryProvider, PaperSummaryService
+from paper_search.webapp import mount_web_app
 
 
 def create_app(
@@ -46,7 +50,7 @@ def create_app(
     runtime_config: RuntimeConfigStore | None = None,
     settings: Settings | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="智能论文搜索推荐系统", version="0.1.0")
+    app = FastAPI(title="智能论文搜索推荐系统", version="0.2.0")
     summaries = summaries or PaperSummaryService(
         service.repository,
         SummaryCacheRepository(":memory:"),
@@ -83,6 +87,37 @@ def create_app(
         if runtime_config is None:
             raise HTTPException(status_code=503, detail={"code": "SETTINGS_UNAVAILABLE"})
         return runtime_config.update(request)
+
+    @app.post("/api/v1/settings/test-connection", response_model=ConnectionTestRead)
+    async def test_connection(request: ConnectionTestRequest) -> ConnectionTestRead:
+        effective = settings or Settings.for_runtime()
+        base_url = (request.base_url or effective.selector_base_url or "").strip()
+        model = (request.model or effective.selector_model or "").strip()
+        if not base_url or not model:
+            return ConnectionTestRead(
+                ok=False,
+                model=model or None,
+                error_code="MISSING_CONFIGURATION",
+                detail="请先填写接口地址与模型名称",
+            )
+        api_key = (
+            request.api_key
+            if request.api_key and request.api_key.strip()
+            else effective.selector_api_key
+        )
+        result = await test_model_connection(
+            base_url,
+            model,
+            api_key,
+            transport=getattr(app.state, "model_connection_transport", None),
+        )
+        return ConnectionTestRead(
+            ok=result.ok,
+            latency_ms=result.latency_ms,
+            model=result.model,
+            error_code=result.error_code,
+            detail=result.detail,
+        )
 
     @app.post("/api/v1/searches", response_model=SearchRead, status_code=status.HTTP_201_CREATED)
     async def create_search(command: CreateSearch) -> SearchRead:
@@ -267,7 +302,7 @@ def build_default_app(settings: Settings | None = None) -> FastAPI:
         SummaryCacheRepository(database_path),
         provider,
     )
-    return create_app(
+    app = create_app(
         service,
         jobs=SearchJobService(SearchJobRepository(database_path), service),
         summaries=summary_service,
@@ -279,6 +314,8 @@ def build_default_app(settings: Settings | None = None) -> FastAPI:
         runtime_config=RuntimeConfigStore(runtime_config_path),
         settings=settings,
     )
+    mount_web_app(app)
+    return app
 
 
 app = build_default_app()

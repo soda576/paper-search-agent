@@ -25,9 +25,8 @@ export function SearchHistory({
   return (
     <section className={`history-panel ${expanded ? "expanded" : "collapsed"}`}>
       <button className="history-toggle" type="button" onClick={onToggle} aria-expanded={expanded}>
-        <span>
+        <span className="toggle-copy">
           <strong>最近检索</strong>
-          <small>保存在本机，可恢复结果</small>
         </span>
         <span className="toggle-label">{expanded ? "收起" : `查看 ${items.length} 条`}</span>
       </button>

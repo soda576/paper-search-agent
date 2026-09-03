@@ -17,6 +17,7 @@ const paper: PaperCandidate = {
   pmid: null,
   openalex_id: null,
   landing_url: null,
+  citation_count: 128,
   evidence_level: "ABSTRACT",
   provenance: [],
   ranking_score: null,

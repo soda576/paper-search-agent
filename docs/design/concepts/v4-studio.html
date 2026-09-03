@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>V4 · 书斋 | 论文研读</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Noto+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F7F4EC;
+  --sheet:#FCFAF4;
+  --ink:#221F1A;
+  --ink-2:#5C564C;
+  --ink-3:#948C7D;
+  --rule:#DCD5C4;
+  --rule-2:#C6BCA6;
+  --indigo:#2C4A6E;
+  --cinnabar:#AF3B28;
+  --moss:#5C7048;
+  --serif:"Noto Serif SC","Songti SC","Source Han Serif SC",serif;
+  --latin:"EB Garamond",Georgia,serif;
+  --mono:"Noto Sans Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--paper);color:var(--ink);font-family:var(--serif);font-size:14px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--cinnabar);color:#fff}
+a{color:inherit;text-decoration:none}
+button{font:inherit;background:none;border:0;cursor:pointer;color:inherit}
+
+/* 眉 */
+.masthead{
+  background:var(--sheet);border-bottom:1px solid var(--ink);
+}
+.mast-in{max-width:1180px;margin:0 auto;padding:0 44px;height:74px;display:flex;align-items:center;gap:26px}
+.title{display:flex;align-items:center;gap:12px}
+.seal{
+  width:34px;height:34px;background:var(--cinnabar);color:#FFF8EE;display:grid;place-items:center;
+  font-size:16px;font-weight:600;letter-spacing:.02em;line-height:1;
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35);
+}
+.title h1{margin:0;font-size:21px;font-weight:600;letter-spacing:.14em}
+.title span{display:block;font-family:var(--latin);font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--ink-3);margin-top:-2px}
+.mast-nav{display:flex;gap:2px;margin-left:14px}
+.mast-nav a{padding:6px 16px;font-size:14.5px;color:var(--ink-2);letter-spacing:.08em}
+.mast-nav a.on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--cinnabar)}
+.mast-nav a:hover{color:var(--ink)}
+.mast-r{margin-left:auto;display:flex;align-items:center;gap:16px;font-size:12.5px;color:var(--ink-2)}
+.mast-r .live{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10.5px;letter-spacing:.04em;color:var(--moss)}
+.mast-r .live i{width:5px;height:5px;border-radius:50%;background:var(--moss);display:block}
+.mast-r .model{font-family:var(--mono);font-size:10.5px;color:var(--ink);border-bottom:1px solid var(--rule-2);padding-bottom:1px}
+.mast-r .u{font-size:13px;letter-spacing:.06em;color:var(--ink-2)}
+.mast-r .u:hover{color:var(--cinnabar)}
+
+/* 版框 */
+.plate{
+  max-width:1180px;margin:0 auto;padding:0 44px 80px;
+  display:grid;grid-template-columns:52px minmax(0,1fr) 208px;gap:0 34px;
+}
+/* 竖排侧栏 */
+.rail{border-right:1px solid var(--rule);padding-top:52px}
+.vtext{
+  writing-mode:vertical-rl;text-orientation:upright;letter-spacing:.42em;
+  font-size:12.5px;color:var(--ink-3);line-height:1;margin:0 auto;width:16px;
+}
+.rail .vnum{margin-top:26px;font-family:var(--latin);font-size:11px;letter-spacing:.1em;color:var(--rule-2);writing-mode:vertical-rl}
+
+/* 正文 */
+.body{padding-top:46px;min-width:0}
+.kicker{font-family:var(--mono);font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--ink-3);margin:0 0 12px}
+.lede{margin:0 0 8px;font-size:31px;line-height:1.5;font-weight:600;letter-spacing:.02em}
+.lede em{font-style:normal;color:var(--cinnabar)}
+.dek{margin:0 0 30px;color:var(--ink-2);font-size:14px;letter-spacing:.02em}
+.dek b{font-weight:400;color:var(--ink);border-bottom:1px solid var(--rule-2)}
+
+.ask{border:1px solid var(--ink);background:var(--sheet)}
+.ask textarea{
+  display:block;width:100%;border:0;outline:0;resize:none;background:none;
+  font-family:var(--serif);font-size:16.5px;line-height:1.9;color:var(--ink);padding:18px 20px 14px;letter-spacing:.01em;
+}
+.ask .bar{display:flex;align-items:center;gap:12px;border-top:1px solid var(--rule);padding:10px 12px 10px 20px}
+.ask .bar em{font-family:var(--mono);font-style:normal;font-size:10px;color:var(--ink-3);letter-spacing:.08em}
+.ask .bar .go{
+  margin-left:auto;background:var(--indigo);color:#FBF8F1;padding:9px 24px;font-size:14px;letter-spacing:.16em;
+  display:flex;align-items:center;gap:10px;
+}
+.ask .bar .go:hover{background:var(--ink)}
+.ors{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0 0;font-size:13px;color:var(--ink-2)}
+.ors a{border-bottom:1px dotted var(--rule-2);padding-bottom:1px}
+.ors a:hover{color:var(--cinnabar);border-bottom-color:var(--cinnabar)}
+
+/* 小标题 */
+.hd{display:flex;align-items:baseline;gap:14px;margin:44px 0 4px;border-bottom:1px solid var(--ink);padding-bottom:6px}
+.hd h2{margin:0;font-size:17px;font-weight:600;letter-spacing:.18em}
+.hd span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--ink-3);text-transform:uppercase}
+.hd .r{margin-left:auto}
+
+/* 过程 */
+.flow{display:flex;flex-wrap:wrap;gap:0;border-bottom:1px solid var(--rule)}
+.flow div{flex:1;min-width:132px;padding:12px 14px;border-right:1px dotted var(--rule-2)}
+.flow div:last-child{border-right:0}
+.flow b{display:block;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin-bottom:4px}
+.flow u{text-decoration:none;font-size:13px;color:var(--ink);letter-spacing:.02em}
+.flow i{font-style:normal;font-family:var(--mono);font-size:9.5px;color:var(--moss);display:block;margin-top:2px}
+
+/* 条目 */
+.item{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 16px;padding:26px 0 24px;border-bottom:1px solid var(--rule)}
+.item:last-of-type{border-bottom:0}
+.stamp{
+  width:34px;height:34px;border:1.5px solid var(--cinnabar);color:var(--cinnabar);
+  display:grid;place-items:center;font-family:var(--latin);font-size:15px;font-weight:500;line-height:1;
+  margin-top:3px;
+}
+.item.lead .stamp{background:var(--cinnabar);color:#FFF6EF;border-color:var(--cinnabar)}
+.entry h3{margin:0 0 3px;font-size:19px;font-weight:600;line-height:1.5;letter-spacing:.005em;font-family:var(--latin),var(--serif)}
+.item.lead h3{font-size:22px}
+.entry h3 a:hover{color:var(--indigo)}
+.by{margin:0 0 8px;font-size:13px;color:var(--ink-2);letter-spacing:.02em}
+.line{display:flex;flex-wrap:wrap;gap:2px 14px;font-family:var(--mono);font-size:10.5px;color:var(--ink-3);margin-bottom:12px;letter-spacing:.02em}
+.line b{font-weight:400;color:var(--indigo)}
+.line s{text-decoration:none;color:var(--rule-2)}
+.gist{
+  margin:0 0 12px;padding:12px 16px;background:var(--sheet);border:1px solid var(--rule);
+  font-size:14px;line-height:1.9;color:var(--ink);letter-spacing:.01em;
+}
+.gist em{font-style:normal;display:block;font-size:10.5px;letter-spacing:.24em;color:var(--cinnabar);margin-bottom:5px}
+.gist.wait{border-style:dashed;color:var(--ink-3);background:transparent}
+.gist.wait em{color:var(--ink-3)}
+.raw{margin:0 0 12px;font-size:12.5px;color:var(--ink-3)}
+.raw a{border-bottom:1px solid var(--rule-2);color:var(--ink-2)}
+.raw a:hover{color:var(--cinnabar)}
+.foot{display:flex;align-items:center;gap:18px;font-size:13px}
+.foot .prov{margin-right:auto;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.foot a{color:var(--ink-2);border-bottom:1px solid var(--rule)}
+.foot a:hover{color:var(--indigo);border-bottom-color:var(--indigo)}
+.foot button{border:1px solid var(--ink);padding:5px 15px;letter-spacing:.1em;font-size:12.5px}
+.foot button:hover{background:var(--ink);color:var(--paper)}
+.foot button.done{border-color:var(--moss);color:var(--moss)}
+.more{padding:20px 0;text-align:center;font-size:14px;letter-spacing:.14em;border-bottom:1px solid var(--ink)}
+.more a:hover{color:var(--cinnabar)}
+
+/* 边注 */
+.margin{padding-top:52px}
+.note{border-left:1px solid var(--rule);padding:0 0 0 16px;margin-bottom:26px}
+.note b{display:block;font-size:11px;letter-spacing:.24em;color:var(--ink-3);margin-bottom:9px;font-weight:400}
+.note .kv{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--ink-2);padding:3px 0;border-bottom:1px dotted var(--rule)}
+.note .kv:last-child{border-bottom:0}
+.note .kv i{font-style:normal;color:var(--ink);font-weight:500}
+.note ul{margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--ink-2);line-height:1.95}
+.note li{padding-left:14px;position:relative}
+.note li::before{content:"";position:absolute;left:0;top:.82em;width:4px;height:4px;background:var(--cinnabar);opacity:.6}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{border:1px solid var(--rule-2);padding:2px 8px;font-size:11.5px;color:var(--ink-2)}
+.colophon{margin-top:34px;padding-top:14px;border-top:1px solid var(--ink);font-size:11.5px;color:var(--ink-3);line-height:2;letter-spacing:.04em}
+</style>
+</head>
+<body>
+
+<header class="masthead">
+  <div class="mast-in">
+    <div class="title">
+      <div class="seal">文</div>
+      <div><h1>论文研读</h1><span>Paper Search</span></div>
+    </div>
+    <nav class="mast-nav">
+      <a class="on" href="#">论文检索</a>
+      <a href="#">知识库</a>
+    </nav>
+    <div class="mast-r">
+      <span class="live"><i></i>后端已连接</span>
+      <span class="model">deepseek-v4-flash</span>
+      <a class="u" href="#">设置</a>
+      <a class="u" href="#">深色</a>
+    </div>
+  </div>
+</header>
+
+<div class="plate">
+
+  <aside class="rail">
+    <p class="vtext">一句研究问题 · 十篇可追溯论文</p>
+    <p class="vnum">二〇二六年八月三十日</p>
+  </aside>
+
+  <main class="body">
+    <p class="kicker">Research Question / 研究问题</p>
+    <p class="lede">把一句研究问题，<br>变成<em>十篇可追溯</em>的论文。</p>
+    <p class="dek">解析时间与主题约束 · 多源检索 · <b>一次查询演化与一跳引用扩展</b> · 大模型集合级重排</p>
+
+    <div class="ask">
+      <textarea rows="2">查找 2017 年提出 Transformer 架构、使用自注意力替代循环网络的论文</textarea>
+      <div class="bar">
+        <em>⌘ ↵ 开始检索</em>
+        <button class="go">开始检索<span>→</span></button>
+      </div>
+    </div>
+    <div class="ors">
+      <a href="#">低资源场景的中文医学大模型指令微调方法</a>
+      <a href="#">RAG 幻觉抑制的最新方法</a>
+      <a href="#">图神经网络在药物发现中的应用，2023 年后</a>
+    </div>
+
+    <div class="hd">
+      <h2>检索过程</h2><span>五个阶段 · 全部完成 · 12 ms</span><span class="r">状态取自后端真实任务</span>
+    </div>
+    <div class="flow">
+      <div><b>Query Router</b><u>解析 3 项约束</u><i>✓ 1 ms</i></div>
+      <div><b>Query Evolver</b><u>扩展 4 个检索式</u><i>✓ 3 ms</i></div>
+      <div><b>Academic Search</b><u>4 源 · 128 候选</u><i>✓ 5 ms</i></div>
+      <div><b>Citation Explorer</b><u>一跳引用 41 篇</u><i>✓ 2 ms</i></div>
+      <div><b>Flash Ranker</b><u>重排 Top-10</u><i>✓ 1 ms</i></div>
+    </div>
+
+    <div class="hd">
+      <h2>检索结果</h2><span>正式十篇</span><span class="r">附匹配原因与来源证据</span>
+    </div>
+
+    <article class="item lead">
+      <div><div class="stamp">壹</div></div>
+      <div class="entry">
+        <h3><a href="#">Attention Is All You Need</a></h3>
+        <p class="by">Ashish Vaswani、Noam Shazeer、Niki Parmar、Jakob Uszkoreit 等八人</p>
+        <p class="line"><b>NeurIPS 2017</b><s>·</s>arXiv:1706.03762<s>·</s>DOI 10.5555/3295222<s>·</s>被引 148,203<s>·</s>评分 1.00</p>
+        <blockquote class="gist"><em>中文摘要</em>提出完全基于注意力机制的 Transformer 架构，以多头自注意力替代循环与卷积网络；在机器翻译任务上，以显著更少的训练时间取得当时最优结果。</blockquote>
+        <p class="raw">摘要原文 1,204 词 · <a href="#">展卷阅读</a></p>
+        <div class="foot">
+          <span class="prov">arXiv · Semantic Scholar · OpenAlex</span>
+          <a href="#">查看论文原站 ↗</a>
+          <button class="done">已入知识库</button>
+        </div>
+      </div>
+    </article>
+
+    <article class="item">
+      <div><div class="stamp">贰</div></div>
+      <div class="entry">
+        <h3><a href="#">Xception: Deep Learning with Depthwise Separable Convolutions</a></h3>
+        <p class="by">François Chollet</p>
+        <p class="line"><b>CVPR 2017</b><s>·</s>arXiv:1610.02357<s>·</s>被引 27,410<s>·</s>评分 0.94</p>
+        <blockquote class="gist"><em>中文摘要</em>论证极端化的深度可分离卷积可视为 1×1 与 3×3 卷积的中间态，其通道建模方式与注意力机制存在结构上的对应关系。</blockquote>
+        <div class="foot">
+          <span class="prov">OpenAlex · Crossref</span>
+          <a href="#">查看论文原站 ↗</a>
+          <button>加入知识库</button>
+        </div>
+      </div>
+    </article>
+
+    <article class="item">
+      <div><div class="stamp">叁</div></div>
+      <div class="entry">
+        <h3><a href="#">A Structured Self-Attentive Sentence Embedding</a></h3>
+        <p class="by">Zhouhan Lin、Minwei Feng、Cicero Nogueira dos Santos、Mo Yu 等四人</p>
+        <p class="line"><b>ICLR 2017</b><s>·</s>arXiv:1703.03130<s>·</s>被引 6,982<s>·</s>评分 0.91</p>
+        <blockquote class="gist wait"><em>中文摘要</em>来源未提供摘要，缺摘要不调用模型。可先核对元数据证据，再决定是否生成。</blockquote>
+        <div class="foot">
+          <span class="prov">arXiv</span>
+          <a href="#">查看论文原站 ↗</a>
+          <button>加入知识库</button>
+        </div>
+      </div>
+    </article>
+
+    <div class="more"><a href="#">展开其余七篇相关论文 ↓</a></div>
+  </main>
+
+  <aside class="margin">
+    <div class="note">
+      <b>约束解析</b>
+      <div class="chips">
+        <span class="chip">年份 2017</span>
+        <span class="chip">会议论文</span>
+        <span class="chip">自注意力</span>
+        <span class="chip">替代循环网络</span>
+      </div>
+    </div>
+    <div class="note">
+      <b>候选与证据</b>
+      <div class="kv"><span>多源候选</span><i>128</i></div>
+      <div class="kv"><span>引用扩展</span><i>41</i></div>
+      <div class="kv"><span>摘要证据</span><i>7</i></div>
+      <div class="kv"><span>元数据证据</span><i>3</i></div>
+    </div>
+    <div class="note">
+      <b>匹配原因</b>
+      <ul>
+        <li>标题命中 self-attention</li>
+        <li>摘要含架构替换论述</li>
+        <li>年份符合 2017</li>
+      </ul>
+    </div>
+    <div class="note">
+      <b>最近检索</b>
+      <ul>
+        <li>中文医学大模型指令微调</li>
+        <li>RAG 幻觉抑制方法</li>
+        <li>图神经网络与药物发现</li>
+      </ul>
+    </div>
+    <div class="colophon">
+      本系统仅处理标题、摘要与公开元数据；<br>不下载 PDF，不建全文索引。<br>收藏结果存入本地 SQLite 知识库。
+    </div>
+  </aside>
+
+</div>
+</body>
+</html>
