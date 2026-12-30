@@ -106,6 +106,9 @@ class FrozenCompetitionController:
     async def run(self, *args, **kwargs):
         return await self.controller.run(*args, **kwargs)
 
+    async def execute_retrieval_action(self, *args, **kwargs):
+        return await self.controller.execute_retrieval_action(*args, **kwargs)
+
     async def continue_with_crawler(self, _intent, initial, _budget, **_kwargs):
         return initial.model_copy(deep=True)
 
@@ -216,7 +219,7 @@ async def test_cached_summary_read_never_invokes_provider() -> None:
 
 
 @pytest.mark.asyncio
-async def test_api_exposes_top_ten_completed_ranker_results_as_formal_results() -> None:
+async def test_api_exposes_top_twenty_completed_ranker_results_as_formal_results() -> None:
     source = TwentySource()
     service = SearchService(
         SearchRepository(":memory:"),
@@ -242,11 +245,11 @@ async def test_api_exposes_top_ten_completed_ranker_results_as_formal_results() 
     assert [item["id"] for item in results.json()["items"]] == ranker_trace[
         "formal_candidate_ids"
     ]
-    assert len(results.json()["items"]) == 10
+    assert len(results.json()["items"]) == 20
     assert [item["id"] for item in results.json()["additional_items"]] == ranker_trace[
         "additional_candidate_ids"
     ]
-    assert len(results.json()["additional_items"]) == 10
+    assert len(results.json()["additional_items"]) == 0
 
 
 @pytest.mark.asyncio
@@ -290,6 +293,7 @@ async def test_capabilities_and_unavailable_deep_search_are_explicit() -> None:
         "deep_search_available": False,
         "model_selector_available": False,
         "supervisor_available": False,
+        "local_search_available": False,
         "default_mode": "FAST",
         "default_top_k": 10,
         "max_top_k": 250,

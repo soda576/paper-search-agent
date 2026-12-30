@@ -11,7 +11,7 @@ export function loadThemePreference(): ThemePreference {
   } catch {
     // Storage can be unavailable; fall through to the default.
   }
-  return "auto";
+  return "light";
 }
 
 export function loadAccentPreference(): AccentPreference {
@@ -23,7 +23,7 @@ export function loadAccentPreference(): AccentPreference {
   } catch {
     // Storage can be unavailable; fall through to the default.
   }
-  return "cinnabar";
+  return "indigo";
 }
 
 export function prefersDarkTheme(): boolean {

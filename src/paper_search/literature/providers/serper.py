@@ -1,5 +1,6 @@
 import asyncio
 import re
+from contextlib import nullcontext
 from typing import Protocol
 from urllib.parse import unquote, urlparse
 
@@ -24,8 +25,13 @@ _TRUSTED_HOSTS = (
     "sciencedirect.com",
     "nature.com",
     "academic.oup.com",
+    "aclanthology.org",
 )
 _SITE_QUERY = "site:arxiv.org"
+_SCHOLARLY_SITES = (
+    "(site:arxiv.org OR site:aclanthology.org OR site:pubmed.ncbi.nlm.nih.gov "
+    "OR site:dl.acm.org OR site:ieeexplore.ieee.org)"
+)
 _DOI_PATTERN = re.compile(r"10\.\d{4,9}/[-._;()/:A-Z0-9]+", re.IGNORECASE)
 _ARXIV_PATTERN = re.compile(
     r"(?:arxiv\.org/(?:abs|html|pdf)/|arxiv:)(\d{4}\.\d{4,5})(?:v\d+)?",
@@ -57,6 +63,7 @@ class SerperSource:
             raise ValueError("SERPER_API_KEY is required")
         self.settings = settings
         self.transport = transport
+        self.client: httpx.AsyncClient | None = None
         self.hydrator = hydrator
 
     async def search(
@@ -73,12 +80,13 @@ class SerperSource:
         )
         papers: list[SourcePaper] = []
         seen_work_ids: set[str] = set()
-        async with httpx.AsyncClient(
+        async with nullcontext(self.client) if self.client and self.transport is None else httpx.AsyncClient(
             transport=self.transport,
             timeout=timeout,
             trust_env=False,
         ) as client:
-            for page in range(1, self.settings.serper_max_pages + 1):
+            page_limit = 1 if query.quick_web else self.settings.serper_max_pages
+            for page in range(1, page_limit + 1):
                 if len(papers) >= query.limit:
                     break
                 if not await self._reserve_page(ledger, first_page=page == 1):
@@ -101,7 +109,7 @@ class SerperSource:
                 for item in organic:
                     if not isinstance(item, dict):
                         continue
-                    paper = self._normalize(item)
+                    paper = self._normalize(item, infer_year=not query.quick_web)
                     if paper is None:
                         continue
                     work_id = paper.provider_work_id.casefold()
@@ -118,7 +126,7 @@ class SerperSource:
             for paper in papers
             if paper.arxiv_id is not None
         )
-        if self.hydrator is not None and arxiv_ids:
+        if self.hydrator is not None and arxiv_ids and not query.quick_web:
             try:
                 hydrated = await self.hydrator.lookup_ids(
                     arxiv_ids,
@@ -208,7 +216,7 @@ class SerperSource:
     @staticmethod
     def _search_text(query: LiteratureQuery) -> str:
         text = f'"{query.query}"' if query.title_match else query.query
-        parts = [text, _SITE_QUERY]
+        parts = [text, _SCHOLARLY_SITES if query.quick_web else _SITE_QUERY]
         if query.published_before is not None:
             parts.append(f"before:{query.published_before.isoformat()}")
         elif query.year_to is not None:
@@ -218,7 +226,7 @@ class SerperSource:
         return " ".join(parts)
 
     @staticmethod
-    def _normalize(item: dict[str, object]) -> SourcePaper | None:
+    def _normalize(item: dict[str, object], *, infer_year: bool = True) -> SourcePaper | None:
         title = item.get("title")
         link = item.get("link")
         if not isinstance(title, str) or not title.strip():
@@ -247,7 +255,7 @@ class SerperSource:
             provider_work_id=doi or arxiv_id or pmid or link,
             title=" ".join(title.split()),
             authors=(),
-            year=int(year_match.group(1)) if year_match else None,
+            year=int(year_match.group(1)) if year_match and infer_year else None,
             venue=None,
             abstract=None,
             doi=doi,
@@ -259,7 +267,10 @@ class SerperSource:
 
     @staticmethod
     def _trusted_url(value: str) -> bool:
-        hostname = (urlparse(value).hostname or "").casefold()
+        parsed = urlparse(value)
+        if parsed.scheme not in {"http", "https"}:
+            return False
+        hostname = (parsed.hostname or "").casefold()
         return any(
             hostname == trusted or hostname.endswith(f".{trusted}")
             for trusted in _TRUSTED_HOSTS

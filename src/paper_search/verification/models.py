@@ -28,7 +28,7 @@ class CriterionJudgement(BaseModel):
     value: str = Field(min_length=1)
     verdict: CriterionVerdict
     reason: str = Field(min_length=1)
-    evidence_level: Literal["METADATA", "ABSTRACT"]
+    evidence_level: Literal["METADATA", "ABSTRACT", "FULL_TEXT"]
 
 
 class VerificationResult(BaseModel):

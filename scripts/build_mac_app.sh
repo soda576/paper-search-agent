@@ -1,34 +1,28 @@
 #!/usr/bin/env bash
-# 构建学术鸮 macOS 桌面应用（dist/学术鸮.app）。
-# 用法: scripts/build_mac_app.sh
+# Offline build; dependencies must already be available to PYINSTALLER_PYTHON.
 set -euo pipefail
-
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="学术鸮"  # 与 packaging/paper_read.spec 的 APP_NAME 保持一致
 cd "$ROOT"
-
-echo "==> 1/4 构建 WebUI 产物"
-cd web
-if [ ! -d node_modules ]; then
-  npm ci
+BUILD_PYTHON="${PYINSTALLER_PYTHON:-$ROOT/.venv/bin/python}"
+"$BUILD_PYTHON" -c 'import PyInstaller, webview, Cocoa, WebKit, Quartz, Security, UniformTypeIdentifiers' || {
+  echo "缺少本机桌面构建依赖；请提供已有离线环境 PYINSTALLER_PYTHON/PYTHONPATH。不会联网安装。" >&2
+  exit 1
+}
+if [ "${PAPER_SEARCH_SKIP_WEB_BUILD:-0}" != "1" ]; then
+  test -d web/node_modules || { echo "缺少 web/node_modules；不会联网安装。" >&2; exit 1; }
+  (cd web && npm run build)
 fi
-npm run build
-cd "$ROOT"
-
-echo "==> 2/4 同步 Python 依赖（含桌面 extra）"
-uv sync --extra desktop
-
-if [ ! -f packaging/icon.icns ]; then
-  echo "==> 2.5 生成应用图标"
-  scripts/make_icon.sh
+test -f web/dist/index.html
+if [ -d "dist/学术鸮.app" ]; then
+  test -n "${PAPER_SEARCH_PREVIOUS_BUNDLE_DIR:-}" || {
+    echo "请设置 PAPER_SEARCH_PREVIOUS_BUNDLE_DIR 保存旧 bundle 后再构建。" >&2
+    exit 1
+  }
+  mkdir -p "$PAPER_SEARCH_PREVIOUS_BUNDLE_DIR"
+  test ! -e "$PAPER_SEARCH_PREVIOUS_BUNDLE_DIR/学术鸮.app"
+  mv "dist/学术鸮.app" "$PAPER_SEARCH_PREVIOUS_BUNDLE_DIR/学术鸮.app"
 fi
-
-echo "==> 3/4 PyInstaller 打包"
-uv run --with "pyinstaller>=6.14" pyinstaller --noconfirm --clean packaging/paper_read.spec
-
-echo "==> 4/4 Ad-hoc 签名（本机运行无需开发者证书）"
-codesign --force --deep --sign - "dist/${APP_NAME}.app"
-
-echo
-echo "构建完成：$ROOT/dist/${APP_NAME}.app"
-echo "双击打开，或执行: open dist/${APP_NAME}.app"
+"$BUILD_PYTHON" -m PyInstaller --noconfirm --clean packaging/paper_read.spec
+codesign --force --deep --sign - "dist/学术鸮.app"
+echo "构建完成：$ROOT/dist/学术鸮.app"
+echo "隔离验证：open dist/学术鸮.app --args --data-root /绝对路径/isolated-root"

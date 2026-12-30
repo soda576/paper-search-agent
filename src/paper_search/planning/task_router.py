@@ -42,6 +42,36 @@ _AUTHOR_VENUE_PATTERN = re.compile(
 )
 
 
+_SINGLE = re.compile(
+    r"(?:哪篇|那篇|原始论文|原作|(?:首次|最早)?提出|查找.{0,10}(?:19|20)\d{2}\s*年.{2,70}并在|"
+    r"\b(?:which|the)\b.{0,30}\bpaper\b|查找\s+[A-Za-z][\w-]+.{2,80}论文[：:])",
+    re.I,
+)
+_GROUP = re.compile(
+    r"综述|相关论文|系列论文|多篇|哪些|追加条件|引用.{0,20}的论文|\b(?:papers|survey|studies|articles)\b",
+    re.I,
+)
+
+
+def described_work(intent: ParsedSearchIntent) -> bool:
+    return (intent.task_type not in {QueryTaskType.SURVEY, QueryTaskType.METADATA_FILTER}
+            and not _GROUP.search(intent.original_query) and bool(_SINGLE.search(intent.original_query)))
+
+
+def original_description(intent: ParsedSearchIntent) -> bool:
+    if (
+        _GROUP.search(intent.original_query)
+        or re.search(r"[二两三四五六七八九十百\d]\s*篇", intent.original_query)
+        or intent.task_type in {QueryTaskType.SURVEY, QueryTaskType.METADATA_FILTER}
+    ):
+        return False
+    return described_work(intent) or bool(re.match(
+        r"find (?:a|the) .{0,48}?\bpaper\b|"
+        r"查找\s*(?:[A-Z]+\s*)?(?:19|20)\d{2}\s*年?.*(?:使用|建模|不需要|进行|训练|采用|通过|用于).+的.{0,24}论文[。？?]?$",
+        intent.original_query, re.I,
+    ))
+
+
 class QueryTaskRouter:
     def classify(
         self,

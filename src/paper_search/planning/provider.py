@@ -13,9 +13,12 @@ from paper_search.planning.models import (
     QueryTaskType,
 )
 from paper_search.planning.query_generator import QueryAugmentation
+from paper_search.planning.task_router import described_work
+from paper_search.providers import response_model_matches
 
 
 class StructuredQueryAnalysis(BaseModel):
+    title_hint: str | None = None
     task_type: QueryTaskType | None = None
     semantic_query: str = Field(min_length=2, max_length=300)
     topics: tuple[str, ...] = Field(default=(), max_length=8)
@@ -92,7 +95,12 @@ class OpenAICompatibleQueryAugmenter:
     async def augment(self, intent: ParsedSearchIntent) -> QueryAugmentation:
         started = time.monotonic()
         analysis, usage = await self._complete(
-            self._supervisor_prompt(),
+            self._supervisor_prompt() + (
+                " For this description identifying one specific publication, return an additional "
+                "title_hint containing its canonical title only if confident, otherwise null. "
+                "A technique being replaced is context, not a method the paper must use."
+                if described_work(intent) else ""
+            ),
             {
                 "query": intent.original_query,
                 "reference_date": self.reference_date.isoformat(),
@@ -203,7 +211,9 @@ class OpenAICompatibleQueryAugmenter:
                 prompt_tokens = self._token_count(usage, "prompt_tokens")
                 completion_tokens = self._token_count(usage, "completion_tokens")
                 if self.model == "deepseek-v4-flash":
-                    if body.get("model") != self.model:
+                    if not response_model_matches(
+                        self.model, body.get("model"), self.base_url
+                    ):
                         raise QueryAnalysisProviderError(
                             error_type="MODEL",
                             safe_error_code="MODEL_MISMATCH",

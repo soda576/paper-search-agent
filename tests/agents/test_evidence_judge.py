@@ -15,6 +15,7 @@ from paper_search.verification.models import (
     CriterionJudgement,
     CriterionVerdict,
 )
+from paper_search.verification.verifier import DeterministicVerifier
 from tests.ranking.test_pre_ranker import candidate
 
 pytestmark = pytest.mark.asyncio
@@ -101,6 +102,28 @@ async def test_missing_abstract_is_unknown_and_never_contradict() -> None:
 
     assert by_id["c1"].status is CriterionVerdict.UNKNOWN
     assert outcome.decisions[0].pool is PoolType.REVIEW
+
+
+async def test_judge_reuses_deterministic_verification(monkeypatch) -> None:
+    verifier = DeterministicVerifier()
+    verify = verifier.verify
+    calls = []
+
+    def record(intent, paper):
+        calls.append(paper.id)
+        return verify(intent, paper)
+
+    monkeypatch.setattr(verifier, "verify", record)
+    paper = candidate(
+        title="Multimodal emotion recognition",
+        abstract="We evaluate the method on MELD.",
+        year=2024,
+    )
+
+    outcome = await EvidenceJudge(fallback=verifier).judge(intent(), [paper])
+
+    assert outcome.related_pool == (paper.id,)
+    assert calls == [paper.id]
 
 
 async def test_model_support_without_nonempty_metadata_is_downgraded() -> None:

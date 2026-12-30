@@ -1,20 +1,28 @@
 import os
 import sqlite3
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Response, status
 
 from paper_search.bootstrap import build_default_service
 from paper_search.config import Settings
 from paper_search.library import LibraryConflict, LibraryService
+from paper_search.literature.providers.arxiv import ArxivSource
+from paper_search.literature.providers.openalex import OpenAlexSource
+from paper_search.literature.providers.semantic_scholar import SemanticScholarSource
+from paper_search.literature.providers.serper import SerperSource
 from paper_search.literature.search_service import (
     SearchCapabilityUnavailable,
     SearchService,
 )
 from paper_search.model_connection import test_model_connection
 from paper_search.models import (
+    AbstractTranslationRead,
+    AvatarPreference,
     ConnectionTestRead,
     ConnectionTestRequest,
     CreateSearch,
@@ -24,9 +32,11 @@ from paper_search.models import (
     LibraryPaperCreate,
     LibraryPaperMove,
     LibraryPaperRead,
+    PaperCandidate,
     RuntimeConfigRead,
     RuntimeConfigUpdate,
     SearchHistoryRead,
+    SearchHistoryRename,
     SearchJobRead,
     SearchRead,
     SearchResults,
@@ -35,9 +45,12 @@ from paper_search.models import (
     SystemCapabilities,
 )
 from paper_search.repository import LibraryRepository, SearchJobRepository, SummaryCacheRepository
+from paper_search.research.api import build_research_router
+from paper_search.research.repository import ResearchRepository
+from paper_search.research.wiring import build_research_services
 from paper_search.runtime_config import RuntimeConfigStore
 from paper_search.search_jobs import SearchJobService
-from paper_search.summaries import OpenAICompatibleSummaryProvider, PaperSummaryService
+from paper_search.summaries import OpenAICompatibleSummaryProvider, PaperSummaryService, SummaryProviderError
 from paper_search.webapp import mount_web_app
 
 
@@ -49,8 +62,33 @@ def create_app(
     library: LibraryService | None = None,
     runtime_config: RuntimeConfigStore | None = None,
     settings: Settings | None = None,
+    research: dict | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="智能论文搜索推荐系统", version="0.2.0")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        sources = [
+            s
+            for s in service.sources
+            if isinstance(s, (OpenAlexSource, SemanticScholarSource, ArxivSource, SerperSource))
+            and s.transport is None
+        ]
+        if not sources:
+            yield
+            return
+        config = sources[0].settings
+        timeout = httpx.Timeout(config.read_timeout_seconds, connect=config.connect_timeout_seconds,
+                                pool=config.connect_timeout_seconds)
+        limits = httpx.Limits(keepalive_expiry=30)
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False, limits=limits) as client:
+            for source in sources:
+                source.client = client
+            try:
+                yield
+            finally:
+                for source in sources:
+                    source.client = None
+
+    app = FastAPI(title="智能论文搜索推荐系统", version="0.2.0", lifespan=lifespan)
     summaries = summaries or PaperSummaryService(
         service.repository,
         SummaryCacheRepository(":memory:"),
@@ -68,6 +106,13 @@ def create_app(
     app.state.library_service = library
     app.state.runtime_config = runtime_config
 
+    if research is not None:
+        # Research routes are additive: the original search API above is unchanged.
+        app.include_router(build_research_router(research))
+        app.state.research = research
+        # Any job left QUEUED/RUNNING by a previous process cannot be resumed.
+        research["jobs"].interrupt_stale()
+
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
@@ -80,19 +125,30 @@ def create_app(
     def get_runtime_settings() -> RuntimeConfigRead:
         if runtime_config is None:
             raise HTTPException(status_code=503, detail={"code": "SETTINGS_UNAVAILABLE"})
-        return runtime_config.read(settings)
+        return runtime_config.read(settings).model_copy(
+            update={"avatar": library.repository.profile_avatar()}
+        )
+
+    @app.put("/api/v1/settings/avatar")
+    def set_avatar(preference: AvatarPreference) -> AvatarPreference:
+        library.repository.set_profile_avatar(preference.avatar)
+        return preference
 
     @app.put("/api/v1/settings", response_model=RuntimeConfigRead)
     def update_runtime_settings(request: RuntimeConfigUpdate) -> RuntimeConfigRead:
         if runtime_config is None:
             raise HTTPException(status_code=503, detail={"code": "SETTINGS_UNAVAILABLE"})
-        return runtime_config.update(request)
+        return runtime_config.update(request).model_copy(
+            update={"avatar": library.repository.profile_avatar()}
+        )
 
     @app.post("/api/v1/settings/test-connection", response_model=ConnectionTestRead)
     async def test_connection(request: ConnectionTestRequest) -> ConnectionTestRead:
         effective = settings or Settings.for_runtime()
-        base_url = (request.base_url or effective.selector_base_url or "").strip()
-        model = (request.model or effective.selector_model or "").strip()
+        base_url = (
+            request.base_url if request.base_url is not None else effective.selector_base_url or ""
+        ).strip()
+        model = (request.model if request.model is not None else effective.selector_model or "").strip()
         if not base_url or not model:
             return ConnectionTestRead(
                 ok=False,
@@ -104,6 +160,8 @@ def create_app(
             request.api_key
             if request.api_key and request.api_key.strip()
             else effective.selector_api_key
+            if base_url.rstrip("/") == (effective.selector_base_url or "").rstrip("/")
+            else None
         )
         result = await test_model_connection(
             base_url,
@@ -115,6 +173,7 @@ def create_app(
             ok=result.ok,
             latency_ms=result.latency_ms,
             model=result.model,
+            returned_model=result.returned_model,
             error_code=result.error_code,
             detail=result.detail,
         )
@@ -129,9 +188,21 @@ def create_app(
                 detail={"code": error.code},
             ) from error
 
-    @app.get("/api/v1/searches", response_model=list[SearchHistoryRead])
+    @app.get("/api/v1/searches", response_model=list[SearchHistoryRead], response_model_exclude_none=True)
     def list_searches(limit: int = Query(default=8, ge=1, le=50)) -> list[SearchHistoryRead]:
         return service.recent(limit)
+
+    @app.patch("/api/v1/searches/{search_id}/history", status_code=204)
+    def rename_history(search_id: UUID, update: SearchHistoryRename) -> Response:
+        if not service.repository.edit_history(search_id, update.title.strip()):
+            raise HTTPException(status_code=404, detail="History entry not found")
+        return Response(status_code=204)
+
+    @app.delete("/api/v1/searches/{search_id}/history", status_code=204)
+    def remove_history(search_id: UUID) -> Response:
+        if not service.repository.edit_history(search_id, None):
+            raise HTTPException(status_code=404, detail="History entry not found")
+        return Response(status_code=204)
 
     @app.get("/api/v1/searches/{search_id}", response_model=SearchRead)
     def get_search(search_id: UUID) -> SearchRead:
@@ -174,6 +245,31 @@ def create_app(
         if result is None:
             raise HTTPException(status_code=404, detail="Search not found")
         return result
+
+    async def translate_abstract(paper: PaperCandidate | None) -> AbstractTranslationRead:
+        if paper is None:
+            raise HTTPException(status_code=404, detail={"code": "PAPER_NOT_FOUND"})
+        try:
+            return await summaries.translate(paper)
+        except SummaryProviderError as error:
+            code = str(error)
+            status_code = {"ABSTRACT_UNAVAILABLE": 422, "TRANSLATION_UNAVAILABLE": 503}.get(code, 502)
+            raise HTTPException(status_code=status_code, detail={"code": code}) from error
+
+    @app.post(
+        "/api/v1/searches/{search_id}/papers/{paper_id}/abstract-translation",
+        response_model=AbstractTranslationRead,
+    )
+    async def translate_search_abstract(search_id: UUID, paper_id: UUID) -> AbstractTranslationRead:
+        return await translate_abstract(service.repository.candidate(search_id, paper_id))
+
+    @app.post(
+        "/api/v1/library/papers/{paper_id}/abstract-translation",
+        response_model=AbstractTranslationRead,
+    )
+    async def translate_library_abstract(paper_id: UUID) -> AbstractTranslationRead:
+        item = library.repository.get_paper(paper_id)
+        return await translate_abstract(item.paper if item else None)
 
     @app.get(
         "/api/v1/searches/{search_id}/summaries",
@@ -239,7 +335,9 @@ def create_app(
     )
     def add_library_paper(request: LibraryPaperCreate) -> LibraryPaperRead:
         paper = _library_action(
-            lambda: library.add_paper(request.search_id, request.paper_id, request.folder_id)
+            lambda: library.add_paper(
+                request.search_id, request.paper_id, request.folder_id, request.new_folder_name
+            )
         )
         if paper is None:
             raise HTTPException(status_code=404, detail="Paper not found in search")
@@ -281,7 +379,16 @@ def _library_action(action):
 
 
 def build_default_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings.for_runtime()
+    if settings is None:
+        test_data_dir = os.getenv("PAPER_SEARCH_TEST_DATA_DIR")
+        if test_data_dir:
+            path = Path(test_data_dir)
+            if not path.is_absolute():
+                raise ValueError("PAPER_SEARCH_TEST_DATA_DIR 必须为绝对路径")
+            # 测试入口不发现或读取上层目录中的真实凭据。
+            settings = Settings(data_dir=path)
+        else:
+            settings = Settings.for_runtime()
     service = build_default_service(settings)
     database_path = str(settings.data_dir / "searches.sqlite3")
     runtime_config_path = Path(
@@ -301,6 +408,17 @@ def build_default_app(settings: Settings | None = None) -> FastAPI:
         service.repository,
         SummaryCacheRepository(database_path),
         provider,
+        translator=provider,
+    )
+    # The research store is a separate database; the original one is untouched.
+    research = build_research_services(
+        settings,
+        ResearchRepository(str(settings.data_dir / "research.sqlite3")),
+        storage_dir=settings.data_dir / "research-documents",
+        searches=service,
+        library=None,
+        transport=getattr(service, "transport", None),
+        model_transport=getattr(service, "transport", None),
     )
     app = create_app(
         service,
@@ -313,9 +431,10 @@ def build_default_app(settings: Settings | None = None) -> FastAPI:
         ),
         runtime_config=RuntimeConfigStore(runtime_config_path),
         settings=settings,
+        research=research,
     )
     mount_web_app(app)
     return app
 
 
-app = build_default_app()
+app = None if os.getenv("PAPER_SEARCH_NO_DEFAULT_APP") == "1" else build_default_app()

@@ -18,7 +18,12 @@ web/playwright-report/
 web/*.tsbuildinfo
 build/
 dist/
+tmp/
 packaging/icon.iconset/
 packaging/icon_1024.png
 packaging/icon_micro_1024.png
 *.spec.bak
+artifacts/
+outputs/
+tests/research/fixtures/
+!tests/research/data/

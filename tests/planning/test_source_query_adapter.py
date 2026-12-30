@@ -31,7 +31,7 @@ def test_primary_query_uses_audited_semantic_query_and_missing_metadata() -> Non
         _intent(),
     )
 
-    assert query == "multimodal emotion recognition Neurocomputing Jane Doe"
+    assert query == "multimodal emotion recognition Jane Doe"
 
 
 def test_crossref_keeps_native_metadata_out_of_search_text() -> None:

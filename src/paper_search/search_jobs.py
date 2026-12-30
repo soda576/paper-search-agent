@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from paper_search.literature.search_service import SearchCapabilityUnavailable, SearchService
 from paper_search.models import (
     CreateSearch,
+    PaperCandidate,
     SearchJobRead,
     SearchJobStatus,
     SearchStageRead,
@@ -15,8 +16,8 @@ from paper_search.repository import SearchJobRepository
 
 _STAGES = (
     ("query_router", "Query Router"),
-    ("query_evolver", "Query Evolver"),
     ("academic_search", "Academic Search"),
+    ("query_evolver", "Query Evolver"),
     ("citation_explorer", "Citation Explorer"),
     ("flash_ranker", "Flash Ranker"),
 )
@@ -30,10 +31,24 @@ class SearchJobService:
 
     def create(self, command: CreateSearch) -> SearchJobRead:
         now = datetime.now(UTC)
+        cached_id = self.searches.cached_search_id(command)
+        if cached_id is not None:
+            return self.repository.save(SearchJobRead(
+                id=uuid4(), status=SearchJobStatus.COMPLETED, cached=True,
+                stages=[], search_id=cached_id, created_at=now, updated_at=now,
+            ))
+        stages = _STAGES
+        if command.desktop_mode and not command.competition_mode:
+            stages = (("local_index", "Local Corpus"),) if command.desktop_mode == "local" else (
+                *_STAGES[:3], ("web_search", "Web Search"), *_STAGES[3:]
+            )
         job = SearchJobRead(
             id=uuid4(),
             status=SearchJobStatus.QUEUED,
-            stages=[SearchStageRead(key=key, label=label) for key, label in _STAGES],
+            stages=[
+                SearchStageRead(key=key, label=label)
+                for key, label in stages
+            ],
             created_at=now,
             updated_at=now,
         )
@@ -75,13 +90,17 @@ class SearchJobService:
                 )
             )
 
+        def publish_preview(papers: list[PaperCandidate]) -> None:
+            self._update(job_id, preview_papers=papers)
+
         try:
-            search = await self.searches.search(command, progress=progress)
+            search = await self.searches.search(command, progress=progress, on_preview=publish_preview)
             if search.status is SearchStatus.FAILED:
                 self._update(
                     job_id,
                     status=SearchJobStatus.FAILED,
                     current_stage=None,
+                    preview_papers=[],
                     search_id=search.id,
                     error_code=(search.error or {}).get("code", "ALL_SOURCES_FAILED"),
                 )
@@ -90,6 +109,7 @@ class SearchJobService:
                 job_id,
                 status=SearchJobStatus.COMPLETED,
                 current_stage=None,
+                preview_papers=[],
                 search_id=search.id,
             )
         except SearchCapabilityUnavailable as error:
@@ -115,6 +135,7 @@ class SearchJobService:
                     "status": SearchJobStatus.FAILED,
                     "current_stage": None,
                     "stages": stages,
+                    "preview_papers": [],
                     "error_code": code,
                     "updated_at": datetime.now(UTC),
                 }

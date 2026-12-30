@@ -47,6 +47,7 @@ class LibraryService:
         search_id: UUID,
         paper_id: UUID,
         folder_id: int | None,
+        new_folder_name: str | None = None,
     ) -> LibraryPaperRead | None:
         paper = self.searches.candidate(search_id, paper_id)
         if paper is None:
@@ -54,6 +55,7 @@ class LibraryService:
         return self.repository.save_paper(
             paper,
             folder_id=folder_id,
+            new_folder_name=new_folder_name,
             summary=self.summaries.cached_for(paper),
         )
 

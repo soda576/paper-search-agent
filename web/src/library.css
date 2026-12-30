@@ -1,0 +1,101 @@
+.bookshelf-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.bookshelf-heading h1 { font-size: 29px; }
+.bookshelf-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.bookshelf-layout.with-basket { grid-template-columns: minmax(0, 1fr) minmax(225px, 280px); }
+.bookshelf-content { min-width: 0; }
+.bookshelf-toolbar { display: flex; align-items: center; gap: 15px; margin: 14px 0 17px; }
+.bookshelf-toolbar input, .paper-list-heading select {
+  min-width: 0; color: var(--ink); background: var(--sheet);
+  border: 1px solid var(--rule-2); border-radius: 5px;
+}
+.bookshelf-toolbar input { width: 100%; padding: 7px 10px; }
+.bookshelf-toolbar button { flex-shrink: 0; }
+.bookshelf-row + .bookshelf-row { margin-top: 18px; }
+.shelf-entry { display: block; width: 100%; padding: 0; color: var(--ink); background: none; border: 0; text-align: left; }
+.shelf-books {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; justify-items: center; gap: 10px;
+  min-height: 142px; padding: 12px 14px 0;
+  border-bottom: 7px solid #bcc7dc; border-radius: 0 0 3px 3px;
+  background: linear-gradient(transparent 68%, #e5eaf52e);
+}
+.shelf-entry:hover .shelf-books { border-bottom-color: #8fa8db; }
+.shelf-book {
+  display: block; flex: none; width: min(100%, 99px); aspect-ratio: 2/3; overflow: hidden;
+  background: url("./assets/covers.png") no-repeat 0 0 / 301.8% 201%;
+  border-radius: 2px 4px 4px 2px; box-shadow: 1px 2px 3px #10162721,2px 6px 13px #20385515;
+  text-align: left; color: #1e3152; container-type: inline-size;
+}
+.shelf-book[data-tint="3"] { color: white; }
+.shelf-book[data-tint="0"] { color: #153bab; }
+.shelf-book[data-tint="1"] { color: #233b32; }
+.shelf-book[data-tint="5"] { color: #733d2d; }
+.shelf-book strong, .shelf-book small {
+  margin-inline: 11%; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: anywhere; line-height: 1.03;
+}
+.shelf-book strong { font: bold 11.8cqw/1.04 Georgia, serif; -webkit-line-clamp: 5; }
+.shelf-book small { margin-block: 10% 4%; font: bold 4.4cqw Georgia, serif; text-transform: uppercase; letter-spacing: .12em; }
+.shelf-empty { grid-column: 1 / -1; color: var(--ink-3); padding-bottom: 18px; }
+.shelf-caption { display: flex; align-items: baseline; gap: 12px; padding: 6px 10px 1px; }
+.shelf-caption strong { font-size: 19px; }
+.shelf-caption small { color: var(--ink-3); }
+.shelf-caption > :last-child { margin-left: auto; }
+.cover-flow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; align-items: center; }
+.cover-arrow {
+  width: 32px; height: 32px; border: 1px solid var(--rule-2); border-radius: 50%;
+  background: var(--sheet); font-size: 21px; line-height: 1;
+}
+.cover-track { position: relative; min-width: 0; height: clamp(174px, 24vw, 243px); overflow: hidden; }
+.cover-button {
+  position: absolute; top: 50%; left: 50%; width: min(31%, 160px); padding: 0;
+  border: 0; background: none; transform-origin: center;
+  transform: translate(-50%, -50%) perspective(530px);
+  transition: left .34s var(--ease), transform .34s var(--ease);
+  z-index: 3;
+}
+.cover-button[draggable="true"], .shelf-list-item[draggable="true"] { cursor: grab; }
+.cover-button[data-offset="-1"] { left: 28%; z-index: 2; transform: translate(-50%, -50%) perspective(530px) rotateY(32deg) scale(.86); }
+.cover-button[data-offset="1"] { left: 72%; z-index: 2; transform: translate(-50%, -50%) perspective(530px) rotateY(-32deg) scale(.86); }
+.cover-button[data-offset="-2"] { left: 12%; z-index: 1; transform: translate(-50%, -50%) perspective(530px) rotateY(42deg) scale(.72); }
+.cover-button[data-offset="2"] { left: 88%; z-index: 1; transform: translate(-50%, -50%) perspective(530px) rotateY(-42deg) scale(.72); }
+.cover-button .shelf-book { width: 100%; }
+.shelf-paper-focus { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 9px; padding: 4px 0 12px; }
+.shelf-paper-focus > div { flex: 1 1 200px; }
+.shelf-paper-focus strong { font-size: 19px; line-height: 1.25; display: block; overflow-wrap: anywhere; }
+.shelf-paper-focus p { font-size: 13px; color: var(--ink-2); margin-top: 3px; }
+.shelf-abstract { padding: 8px 0 11px; border-top: 1px solid var(--rule); }
+.abstract-toggle {
+  display: flex; justify-content: space-between; align-items: center; width: 100%;
+  padding: 4px 0; border: 0; background: none; text-align: left; font-weight: 600;
+}
+.abstract-original { margin-top: 8px; }
+.abstract-original p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.abstract-original a { display: inline-block; border-bottom: 1px solid var(--rule); color: var(--accent); margin-top: 9px; }
+.paper-list-heading { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 8px 0; }
+.paper-list-heading select { padding: 4px 7px; }
+.shelf-list-item { position: relative; }
+.shelf-list-item:has(.shelf-list-pick) { padding-right: 38px; }
+.shelf-list-pick { position: absolute; right: 0; top: 12px; }
+.library-basket {
+  position: sticky; top: 20px; align-self: start; min-width: 0;
+  padding: 0 0 4px 17px; border-left: 1px solid var(--rule);
+}
+.library-basket header h2 { font-size: 22px; line-height: 1.2; }
+.library-basket header p { margin: 4px 0 2px; overflow-wrap: anywhere; }
+.library-basket header span { color: var(--ink-2); font-size: 13px; }
+.basket-papers { list-style: none; padding: 0; margin: 9px 0 13px; max-height: 42vh; overflow-y: auto; }
+.basket-papers li {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  border-bottom: 1px solid var(--rule); padding: 6px 0; font-size: 13.5px; line-height: 1.4;
+}
+.basket-papers li span { overflow-wrap: anywhere; }
+.basket-papers button { flex-shrink: 0; }
+.basket-actions { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.basket-actions .btn { width: 100%; }
+@media (prefers-reduced-motion: reduce) {
+  .cover-button { transition: none; }
+}
+@media (max-width: 760px) {
+  .bookshelf-layout.with-basket { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .library-basket { grid-row: 1; position: static; border-left: 0; padding: 0; }
+}

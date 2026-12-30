@@ -11,6 +11,7 @@ from pydantic import BaseModel, ValidationError
 from paper_search.literature.candidate_pool import normalize_title
 from paper_search.models import PaperCandidate
 from paper_search.planning.models import CriterionKind, ParsedSearchIntent
+from paper_search.providers import response_model_matches
 from paper_search.verification.models import (
     CriterionJudgement,
     CriterionVerdict,
@@ -189,7 +190,9 @@ class OpenAICompatibleSelectorProvider:
             finish_reason = choice.get("finish_reason")
             message = choice["message"]
             if self.model == "deepseek-v4-flash":
-                if body.get("model") != self.model:
+                if not response_model_matches(
+                    self.model, body.get("model"), self.base_url
+                ):
                     raise SelectorProviderError(
                         "SELECTOR_MODEL_MISMATCH",
                         prompt_tokens=prompt_tokens,

@@ -6,7 +6,7 @@ import { SettingsPanel } from "./SettingsPanel";
 describe("SettingsPanel", () => {
   it("renders provider presets and local-only configuration form", () => {
     const html = renderToStaticMarkup(
-      <SettingsPanel
+      <SettingsPanel avatar={0} onAvatarChange={() => undefined}
         open={true}
         themePreference="auto"
         accentPreference="teal"
@@ -19,8 +19,8 @@ describe("SettingsPanel", () => {
 
     expect(html).toContain("保存并应用");
     expect(html).toContain("DeepSeek");
-    expect(html).toContain("智谱 GLM");
-    expect(html).toContain("Ollama");
+    expect(html).not.toContain("智谱 GLM");
+    expect(html).toContain("模型服务商");
     expect(html).toContain("测试连接");
     expect(html).toContain('type="password"');
     expect(html).not.toContain("secret");
@@ -28,7 +28,7 @@ describe("SettingsPanel", () => {
 
   it("renders nothing when closed", () => {
     const html = renderToStaticMarkup(
-      <SettingsPanel
+      <SettingsPanel avatar={0} onAvatarChange={() => undefined}
         open={false}
         themePreference="auto"
         accentPreference="teal"

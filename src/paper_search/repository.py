@@ -30,9 +30,23 @@ class SearchRepository:
             )
             """
         )
+        self._connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS recent_search_results (
+                cache_key TEXT PRIMARY KEY, search_id TEXT NOT NULL, expires_at REAL NOT NULL
+            )
+            """
+        )
+        self._connection.execute(
+            "CREATE TABLE IF NOT EXISTS search_history_labels "
+            "(search_id TEXT PRIMARY KEY, title TEXT, hidden INTEGER NOT NULL DEFAULT 0)"
+        )
         self._connection.commit()
 
-    def save(self, search: SearchRead, candidates: list[PaperCandidate]) -> SearchRead:
+    def save(
+        self, search: SearchRead, candidates: list[PaperCandidate], *,
+        cache_key: str | None = None, cache_ttl_seconds: int = 900,
+    ) -> SearchRead:
         with self._lock:
             self._connection.execute(
                 "INSERT OR REPLACE INTO search_runs (id, search_json, results_json) VALUES (?, ?, ?)",
@@ -42,8 +56,27 @@ class SearchRepository:
                     json.dumps([candidate.model_dump(mode="json") for candidate in candidates]),
                 ),
             )
+            if cache_key:
+                now = search.created_at.timestamp()
+                self._connection.execute("DELETE FROM recent_search_results WHERE expires_at <= ?", (now,))
+                self._connection.execute(
+                    "INSERT OR REPLACE INTO recent_search_results VALUES (?, ?, ?)",
+                    (cache_key, str(search.id), now + cache_ttl_seconds),
+                )
             self._connection.commit()
         return search
+
+    def recent_search_id(self, cache_key: str) -> UUID | None:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT runs.id FROM recent_search_results AS cache
+                JOIN search_runs AS runs ON runs.id = cache.search_id
+                WHERE cache.cache_key = ? AND cache.expires_at > ?
+                """,
+                (cache_key, datetime.now(UTC).timestamp()),
+            ).fetchone()
+        return UUID(row[0]) if row else None
 
     def get(self, search_id: UUID) -> SearchRead | None:
         with self._lock:
@@ -65,10 +98,14 @@ class SearchRepository:
         search = self.get(search_id)
         if search is None:
             return None
-        candidates = self.results(search_id)
-        trace = (search.execution_trace or {}).get("p15r_final_ranker", {})
+        return [*self.results(search_id), *self.additional_results(search)]
+
+    @staticmethod
+    def additional_results(search: SearchRead) -> list[PaperCandidate]:
+        execution = search.execution_trace or {}
+        trace = execution.get("desktop_search", execution.get("p15r_final_ranker", {}))
         additional = trace.get("additional_candidates", []) if isinstance(trace, dict) else []
-        return [*candidates, *[PaperCandidate.model_validate(item) for item in additional]]
+        return [PaperCandidate.model_validate(item) for item in additional]
 
     def candidate(self, search_id: UUID, paper_id: UUID) -> PaperCandidate | None:
         candidates = self.all_results(search_id)
@@ -76,21 +113,41 @@ class SearchRepository:
             return None
         return next((item for item in candidates if item.id == paper_id), None)
 
+    def edit_history(self, search_id: UUID, title: str | None) -> bool:
+        key = str(search_id)
+        with self._lock, self._connection:
+            result = self._connection.execute(
+                """INSERT INTO search_history_labels (search_id, title, hidden)
+                   SELECT id, ?, ? FROM search_runs WHERE id = ?
+                   ON CONFLICT(search_id) DO UPDATE SET title=excluded.title, hidden=excluded.hidden
+                   WHERE search_history_labels.hidden=0""",
+                (title, int(title is None), key),
+            )
+            if title is None:
+                self._connection.execute("DELETE FROM recent_search_results WHERE search_id = ?", (key,))
+            return result.rowcount > 0
+
     def recent(self, limit: int = 8) -> list[SearchHistoryRead]:
         with self._lock:
             rows = self._connection.execute(
-                "SELECT search_json, results_json FROM search_runs"
+                """
+                SELECT id, json_extract(search_json, '$.query'),
+                       json_extract(search_json, '$.status'),
+                       json_array_length(results_json),
+                       json_extract(search_json, '$.created_at'), labels.title
+                FROM search_runs LEFT JOIN search_history_labels AS labels
+                ON labels.search_id = search_runs.id WHERE COALESCE(labels.hidden, 0) = 0
+                """
             ).fetchall()
         searches = [
             SearchHistoryRead(
-                id=search.id,
-                query=search.query,
-                status=search.status,
-                result_count=len(json.loads(results_json)),
-                created_at=search.created_at,
+                id=search_id,
+                query=query, title=title,
+                status=status,
+                result_count=result_count,
+                created_at=created_at,
             )
-            for search_json, results_json in rows
-            for search in [SearchRead.model_validate_json(search_json)]
+            for search_id, query, status, result_count, created_at, title in rows
         ]
         return sorted(searches, key=lambda item: item.created_at, reverse=True)[:limit]
 
@@ -117,6 +174,7 @@ class SearchJobRepository:
                         "status": SearchJobStatus.FAILED,
                         "current_stage": None,
                         "error_code": "JOB_INTERRUPTED",
+                        "preview_papers": [],
                         "updated_at": now,
                     }
                 )
@@ -185,6 +243,9 @@ class LibraryRepository:
         self._connection.execute("PRAGMA foreign_keys = ON")
         self._connection.executescript(
             """
+            CREATE TABLE IF NOT EXISTS local_profile (
+                id INTEGER PRIMARY KEY CHECK(id = 1), avatar INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS library_folders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -204,6 +265,15 @@ class LibraryRepository:
             "INSERT OR IGNORE INTO library_folders (id, name, is_default) VALUES (1, '未分类', 1)"
         )
         self._connection.commit()
+
+    def profile_avatar(self) -> int:
+        with self._lock:
+            row = self._connection.execute("SELECT avatar FROM local_profile WHERE id=1").fetchone()
+            return row[0] if row else 0
+
+    def set_profile_avatar(self, avatar: int) -> None:
+        with self._lock, self._connection:
+            self._connection.execute("INSERT OR REPLACE INTO local_profile VALUES (1, ?)", (avatar,))
 
     @staticmethod
     def _clean_name(name: str) -> str:
@@ -270,10 +340,21 @@ class LibraryRepository:
         *,
         folder_id: int | None,
         summary: PaperSummaryRead | None,
+        new_folder_name: str | None = None,
     ) -> LibraryPaperRead:
         target = folder_id or self.DEFAULT_FOLDER_ID
-        with self._lock:
-            if not self._connection.execute(
+        with self._lock, self._connection:
+            if new_folder_name is not None:
+                if folder_id is not None:
+                    raise ValueError("AMBIGUOUS_FOLDER")
+                name = self._clean_name(new_folder_name)
+                self._connection.execute(
+                    "INSERT INTO library_folders (name) VALUES (?) ON CONFLICT(name) DO NOTHING", (name,)
+                )
+                target = self._connection.execute(
+                    "SELECT id FROM library_folders WHERE name = ?", (name,)
+                ).fetchone()["id"]
+            elif not self._connection.execute(
                 "SELECT 1 FROM library_folders WHERE id = ?", (target,)
             ).fetchone():
                 raise ValueError("FOLDER_NOT_FOUND")
@@ -301,7 +382,6 @@ class LibraryRepository:
                     added_at,
                 ),
             )
-            self._connection.commit()
         return self.get_paper(paper.id)  # type: ignore[return-value]
 
     def papers(self, *, folder_id: int | None = None, query: str = "") -> list[LibraryPaperRead]:

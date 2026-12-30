@@ -19,7 +19,11 @@ async def test_openalex_preserves_abstract_and_landing_url() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.params["search"] == "multimodal depression"
-        return httpx.Response(200, json=payload)
+        fields = request.url.params["select"].split(",")
+        assert "referenced_works" not in fields
+        return httpx.Response(200, json={
+            "results": [{key: item[key] for key in fields if key in item} for item in payload["results"]],
+        })
 
     source = OpenAlexSource(Settings(), transport=httpx.MockTransport(handler))
     papers = await source.search(LiteratureQuery(query="multimodal depression", limit=10))
@@ -218,3 +222,69 @@ async def test_openalex_does_not_retry_after_budget_is_exhausted() -> None:
 
     assert attempts == 1
     assert raised.value.code == "API_BUDGET_EXHAUSTED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,filter_used", [("Neurocomputing", True), ("Neural Computation", False)])
+async def test_filters_only_on_an_exact_venue_identity(name, filter_used):
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        if request.url.path.endswith("/sources"):
+            return httpx.Response(
+                200, json={"results": [{"id": "https://openalex.org/S123", "display_name": name}]}
+            )
+        params = request.url.params
+        assert ("primary_location.source.id:S123" in params["filter"]) == filter_used
+        assert "from_publication_date:2026" in params["filter"]
+        assert params["search"] == (
+            "emotion recognition" if filter_used else "emotion recognition Neurocomputing"
+        )
+        return httpx.Response(200, json={"results": []})
+
+    source = OpenAlexSource(Settings(), transport=httpx.MockTransport(handler))
+    query = LiteratureQuery(query="emotion recognition", venues=("Neurocomputing",), year_from=2026)
+    await source.search(query)
+    await source.search(query)
+    assert paths.count("/sources") == (1 if filter_used else 2)
+
+
+@pytest.mark.asyncio
+async def test_original_work_search_preserves_date_and_limits_matches_to_title_or_abstract():
+    def handler(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        assert "title_and_abstract.search:graph clustering" in params["filter"]
+        assert "from_publication_date:2015-01-01" in params["filter"]
+        assert "to_publication_date:2015-12-31" in params["filter"]
+        assert params["sort"] == "cited_by_count:desc"
+        return httpx.Response(200, json={"results": []})
+
+    source = OpenAlexSource(Settings(), transport=httpx.MockTransport(handler))
+    await source.search(LiteratureQuery("graph clustering", year_from=2015, year_to=2015, original_work=True))
+
+
+@pytest.mark.asyncio
+async def test_openalex_does_not_immediately_retry_a_provider_cooldown():
+    ledger = ApiCallLedger(2)
+    source = OpenAlexSource(Settings(), transport=httpx.MockTransport(
+        lambda request: httpx.Response(429, headers={"Retry-After": "600"})
+    ))
+    with pytest.raises(LiteratureSourceError) as error:
+        await source.search(LiteratureQuery("graph clustering"), ledger=ledger)
+    assert error.value.code == "SOURCE_RATE_LIMITED"
+    assert ledger.used == 1
+
+
+@pytest.mark.asyncio
+async def test_research_transport_takes_precedence_over_desktop_connection_pool():
+    def unexpected(request: httpx.Request) -> httpx.Response:
+        pytest.fail("Bypassed per-job accounting")
+
+    def response(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"results": []})
+
+    source = OpenAlexSource(Settings(), transport=httpx.MockTransport(response))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(unexpected)) as client:
+        source.client = client
+        assert await source.search(LiteratureQuery("graph clustering")) == []

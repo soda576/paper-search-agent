@@ -1,0 +1,52 @@
+{
+  "a.pdf": {
+    "pages": 2,
+    "quotes": {
+      "1": [
+        "We design a retrieval module that explicitly optimizes for evidence grounding."
+      ],
+      "2": [
+        "On the NQ benchmark our system reaches 41.2 EM, above the 38.5 EM baseline."
+      ]
+    }
+  },
+  "b.pdf": {
+    "pages": 2,
+    "quotes": {
+      "1": [],
+      "2": [
+        "On the HotpotQA benchmark our system reaches 29.4 EM under a different setting.",
+        "We evaluate on HotpotQA with a distractor setting and 8 retrieved passages."
+      ]
+    }
+  },
+  "c.pdf": {
+    "pages": 1,
+    "quotes": {
+      "1": []
+    }
+  },
+  "d.pdf": {
+    "pages": 0,
+    "quotes": {}
+  },
+  "a_v2.pdf": {
+    "pages": 2,
+    "quotes": {
+      "1": [
+        "We design a retrieval module that explicitly optimizes for evidence grounding."
+      ],
+      "2": [
+        "On the NQ benchmark our system reaches 46.8 EM after the revised decoding stage."
+      ]
+    }
+  },
+  "out_of_scope.pdf": {
+    "pages": 1,
+    "quotes": {
+      "1": [
+        "This sentence belongs to a document outside the requested scope."
+      ]
+    }
+  }
+}

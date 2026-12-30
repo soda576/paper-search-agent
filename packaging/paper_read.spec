@@ -1,15 +1,22 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec for the 学术鸮 macOS app bundle."""
 
+import os
 import sys
 from pathlib import Path
+
+from PyInstaller.utils.hooks import collect_data_files
 
 ROOT = Path(SPECPATH).resolve().parent
 WEB_DIST = ROOT / "web" / "dist"
 ICON = ROOT / "packaging" / "icon.icns"
 APP_NAME = "学术鸮"
 
-datas = []
+datas = collect_data_files("webview") + collect_data_files("paper_search", includes=["research/migrations/*.sql"])
+binaries = []
+if directory := os.environ.get("SCHOLAROWL_TECTONIC_DIR"):
+    binaries.append((str(Path(directory) / "tectonic"), "tectonic"))
+    datas.append((str(Path(directory) / "LICENSE"), "tectonic"))
 if (WEB_DIST / "index.html").is_file():
     datas.append((str(WEB_DIST), "web_dist"))
 else:
@@ -18,7 +25,7 @@ else:
 a = Analysis(
     [str(ROOT / "packaging" / "desktop_entry.py")],
     pathex=[str(ROOT / "src")],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=[
         "uvicorn.logging",
@@ -33,8 +40,6 @@ a = Analysis(
         "uvicorn.lifespan.on",
         "uvicorn.lifespan.off",
         "webview.platforms.cocoa",
-        "webview.platforms.winforms",
-        "webview.platforms.gtk",
     ],
     excludes=[
         "tkinter",

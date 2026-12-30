@@ -325,11 +325,42 @@ async def test_same_round_sources_start_concurrently() -> None:
 
 
 @pytest.mark.asyncio
+async def test_provisional_candidates_arrive_while_a_provider_is_still_running() -> None:
+    slow = BlockingSource("semantic_scholar", asyncio.Event())
+    quick = RecordingSource("openalex")
+    preview = asyncio.Event()
+
+    def publish(papers) -> bool:
+        assert {source.provider for item in papers for source in item.provenance} == {"openalex"}
+        preview.set()
+        return True
+
+    task = asyncio.create_task(controller(quick, slow).run(
+        intent_with_q0_and_q1(), SearchBudget(max_rounds=1), on_provisional=publish,
+    ))
+    try:
+        await asyncio.wait_for(slow.started.wait(), timeout=1)
+        await asyncio.wait_for(preview.wait(), timeout=1)
+        assert not task.done()
+    finally:
+        slow.gate.set()
+        execution = await task
+    assert {source.provider for item in execution.candidates for source in item.provenance} == {
+        "openalex", "semantic_scholar",
+    }
+
+
+@pytest.mark.asyncio
 async def test_runs_q0_then_q1_in_separate_rounds() -> None:
     source = RecordingSource("openalex")
 
-    execution = await controller(source).run(intent_with_q0_and_q1(), SearchBudget())
+    preview_rounds = []
+    execution = await controller(source).run(
+        intent_with_q0_and_q1(), SearchBudget(),
+        on_first_candidates=lambda papers: preview_rounds.append((len(source.queries), len(papers))),
+    )
 
+    assert preview_rounds == [(1, 1)]
     assert [round_.query_ids for round_ in execution.rounds] == [("q0",), ("q1",)]
     assert [query.query for query in source.queries] == [
         "multimodal depression",
@@ -354,13 +385,13 @@ async def test_primary_query_is_adapted_per_provider_and_traced() -> None:
     execution = await controller(openalex, crossref).run(intent, SearchBudget())
 
     assert openalex.queries[0].query == (
-        "multimodal depression detection Neurocomputing Jane Doe"
+        "multimodal depression detection Jane Doe"
     )
     assert crossref.queries[0].query == "multimodal depression detection"
     assert openalex.queries[0].venues == ("Neurocomputing",)
     assert crossref.queries[0].authors == ("Jane Doe",)
     assert [call.query_text for call in execution.rounds[0].calls] == [
-        "multimodal depression detection Neurocomputing Jane Doe",
+        "multimodal depression detection Jane Doe",
         "multimodal depression detection",
     ]
 

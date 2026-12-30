@@ -1,5 +1,6 @@
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from functools import cache
 
 from paper_search.literature.candidate_pool import normalize_title
 from paper_search.literature.identity import normalize_venue_name
@@ -55,20 +56,36 @@ _REVIEW_TERMS = ("review", "survey", "systematic review", "综述")
 
 
 class DeterministicVerifier:
+    def __init__(self, *, expand_modalities: bool = False) -> None:
+        self.expand_modalities = expand_modalities
+
     def verify(
         self,
         intent: ParsedSearchIntent,
         candidate: PaperCandidate,
+        *,
+        judgements: tuple[CriterionJudgement, ...] | None = None,
     ) -> VerificationResult:
-        judgements = tuple(
-            self._judge(criterion, candidate) for criterion in intent.verification_criteria
-        )
+        @cache
+        def tokens(text: str) -> set[str]:
+            if self.expand_modalities:
+                text = re.sub(r"(?<=[A-Za-z])[-‐‑–](?=[A-Za-z])", " ", text)
+            return set(self._tokens(text))
+
+        def coverage(expected: str, evidence: str) -> float:
+            expected_tokens = tokens(expected)
+            return len(expected_tokens & tokens(evidence)) / max(1, len(expected_tokens))
+
+        if judgements is None:
+            judgements = tuple(
+                self._judge(criterion, candidate, coverage) for criterion in intent.verification_criteria
+            )
         relevance_queries = self._relevance_queries(intent)
         title_coverage = max(
-            self._coverage(query, candidate.title) for query in relevance_queries
+            coverage(query, candidate.title) for query in relevance_queries
         )
         abstract_coverage = max(
-            self._coverage(query, candidate.abstract or "") for query in relevance_queries
+            coverage(query, candidate.abstract or "") for query in relevance_queries
         )
         lexical_score = min(
             1.0,
@@ -92,6 +109,7 @@ class DeterministicVerifier:
         self,
         criterion: VerificationCriterion,
         candidate: PaperCandidate,
+        coverage: Callable[[str, str], float],
     ) -> CriterionJudgement:
         if criterion.kind is CriterionKind.YEAR:
             return self._judge_year(criterion, candidate)
@@ -108,7 +126,7 @@ class DeterministicVerifier:
         if criterion.kind is CriterionKind.QUALITY:
             return self._unknown(criterion, "Quality ranking metadata is unavailable")
         if criterion.kind in _TEXT_KINDS:
-            return self._judge_text(criterion, candidate)
+            return self._judge_text(criterion, candidate, coverage)
         return self._unknown(criterion, "No deterministic verifier is available")
 
     def _judge_year(
@@ -148,6 +166,8 @@ class DeterministicVerifier:
                 f"Metadata identifies the work as {required}",
                 "METADATA",
             )
+        if required in {"journal", "conference"} and not inferred.intersection({"journal", "conference"}):
+            return self._unknown(criterion, "Venue type metadata is unavailable")
         return self._judgement(
             criterion,
             CriterionVerdict.CONTRADICT,
@@ -244,8 +264,53 @@ class DeterministicVerifier:
         self,
         criterion: VerificationCriterion,
         candidate: PaperCandidate,
+        coverage: Callable[[str, str], float],
     ) -> CriterionJudgement:
-        title_coverage = self._coverage(criterion.value, candidate.title)
+        title = candidate.title
+        abstract = candidate.abstract
+        if self.expand_modalities and abstract:
+            # Indexes sometimes include a translator or summary generator credit.
+            abstract = re.sub(r"^\s*[\w.-]+\s+(?:said|sanoi|dijo|a dit)\s*:\s*", "", abstract, flags=re.I)
+            abstract = re.sub(
+                r"\(?\b(?:abstract|summary|translation) (?:generated|translated|written)"
+                r" by [^.!?\n]{1,120}\)?[.]?\s*$",
+                "",
+                abstract,
+                flags=re.I,
+            )
+        value = criterion.value
+        if self.expand_modalities and criterion.kind is CriterionKind.TOPIC:
+            if value.casefold() in {"affective computing", "情感计算"}:
+                subtopic = re.search(
+                    r"\b(?:multimodal sentiment analysis|emotion recognition)\b", title, re.I
+                )
+                if subtopic:
+                    return self._judgement(
+                        criterion,
+                        CriterionVerdict.SUPPORT,
+                        f"Title identifies affective computing subtopic: {subtopic[0]}",
+                        "METADATA",
+                    )
+
+            def normalize_depression_task(text: str) -> str:
+                return re.sub(r"\bdepression (?:detection|recognition)\b",
+                              "depression detection", text, flags=re.IGNORECASE)
+
+            value = normalize_depression_task(value)
+            title = normalize_depression_task(title)
+            if abstract is not None:
+                abstract = normalize_depression_task(abstract)
+        if self.expand_modalities and criterion.kind is CriterionKind.MODALITY:
+            aliases = {
+                "speech": r"\b(?:voice|spoken (?:audio|language)|(?:interview|speech) audio)\b|语音",
+                "text": r"\b(?:textual|transcripts?|transcriptions?|written text)\b|文本|转录",
+            }
+            name = normalize_title(criterion.value)
+            if pattern := aliases.get({"语音": "speech", "文本": "text"}.get(name, name)):
+                title = re.sub(pattern, f" {name} ", title, flags=re.IGNORECASE)
+                if abstract is not None:
+                    abstract = re.sub(pattern, f" {name} ", abstract, flags=re.IGNORECASE)
+        title_coverage = coverage(value, title)
         if title_coverage >= 0.75:
             return self._judgement(
                 criterion,
@@ -253,16 +318,16 @@ class DeterministicVerifier:
                 f"Title lexical coverage is {title_coverage:.2f}",
                 "METADATA",
             )
-        if candidate.abstract is None:
+        if abstract is None:
             return self._unknown(
                 criterion,
                 "Title is insufficient and abstract is unavailable",
             )
-        evidence = f"{candidate.title} {candidate.abstract}"
-        coverage = self._coverage(criterion.value, evidence)
-        if coverage >= 0.75:
+        evidence = f"{title} {abstract}"
+        evidence_coverage = coverage(value, evidence)
+        if evidence_coverage >= 0.75:
             verdict = CriterionVerdict.SUPPORT
-        elif coverage >= 0.4:
+        elif evidence_coverage >= 0.4:
             verdict = CriterionVerdict.PARTIAL_SUPPORT
         else:
             return self._unknown(
@@ -272,7 +337,7 @@ class DeterministicVerifier:
         return self._judgement(
             criterion,
             verdict,
-            f"Title and abstract lexical coverage is {coverage:.2f}",
+            f"Title and abstract lexical coverage is {evidence_coverage:.2f}",
             "ABSTRACT",
         )
 
@@ -333,12 +398,6 @@ class DeterministicVerifier:
             reasons.append(f"Abstract query-term coverage: {abstract_coverage:.2f}")
         return tuple(reasons) or ("No explicit supporting evidence was found",)
 
-    @classmethod
-    def _coverage(cls, expected: str, evidence: str) -> float:
-        expected_tokens = set(cls._tokens(expected))
-        evidence_tokens = set(cls._tokens(evidence))
-        return len(expected_tokens & evidence_tokens) / max(1, len(expected_tokens))
-
     @staticmethod
     def _relevance_queries(intent: ParsedSearchIntent) -> tuple[str, ...]:
         queries = tuple(
@@ -372,7 +431,7 @@ class DeterministicVerifier:
     def _publication_types(candidate: PaperCandidate) -> set[str]:
         venue = normalize_title(candidate.venue or "")
         title = normalize_title(candidate.title)
-        inferred: set[str] = set()
+        inferred = {candidate.venue_type} if candidate.venue_type in {"journal", "conference"} else set()
         if "journal" in venue:
             inferred.add("journal")
         if "conference" in venue or "proceedings" in venue:

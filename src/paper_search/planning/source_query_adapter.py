@@ -22,7 +22,8 @@ def adapt_query_text(
 
     parts = [semantic_query]
     if provider not in _NATIVE_METADATA_FILTERS:
-        parts.extend(_missing_terms(semantic_query, intent.venues))
+        if provider != "semantic_scholar" and not (provider == "openalex" and len(intent.venues) == 1):
+            parts.extend(_missing_terms(semantic_query, intent.venues))
         parts.extend(_missing_terms(" ".join(parts), intent.authors))
     return " ".join(parts)
 

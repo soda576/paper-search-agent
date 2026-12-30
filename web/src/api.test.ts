@@ -64,8 +64,8 @@ describe("paper search API client", () => {
     await createSearchJob("graph attention");
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
       query: "graph attention",
-      top_k: 30,
-      competition_mode: true
+      top_k: 20,
+      desktop_mode: "balanced"
     });
   });
 

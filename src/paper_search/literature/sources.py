@@ -24,6 +24,9 @@ class LiteratureQuery:
     venues: tuple[str, ...] = ()
     limit: int = 50
     title_match: bool = False
+    quick_web: bool = False
+    original_work: bool = False
+    include_preprints: bool = False
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,7 @@ class SourcePaper:
     landing_url: str | None = None
     license: str | None = None
     citation_count: int | None = None
+    venue_type: str | None = None
 
 
 class LiteratureSource(Protocol):

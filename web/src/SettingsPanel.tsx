@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { CheckCircle2, ChevronRight, CircleAlert, Eye, EyeOff, LoaderCircle, X } from "lucide-react";
+import { Avatar, avatarNames } from "./Avatar";
+import { ChoiceMenu } from "./ChoiceMenu";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -26,6 +29,8 @@ type SettingsPane = "model" | "sources" | "appearance" | "data";
 
 interface SettingsPanelProps {
   open: boolean;
+  avatar: number;
+  onAvatarChange: (index: number) => void | Promise<void>;
   initialPane?: SettingsPane;
   themePreference: ThemePreference;
   accentPreference: AccentPreference;
@@ -88,7 +93,7 @@ function SideIcon({ name }: { name: SettingsPane }) {
 }
 
 export function SettingsPanel({
-  open,
+  open, avatar, onAvatarChange,
   initialPane = "model",
   themePreference,
   accentPreference,
@@ -97,14 +102,26 @@ export function SettingsPanel({
   onClose,
   onSaved
 }: SettingsPanelProps) {
+  const settingsTitle = useRef<HTMLHeadingElement>(null);
+  const [avatarState, setAvatarState] = useState<"ready" | "saving" | "error">("ready");
   const [pane, setPane] = useState<SettingsPane>(initialPane);
   const [status, setStatus] = useState<RuntimeConfigStatus | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "idle" | "saving" | "saved" | "error">("loading");
   const [providerId, setProviderId] = useState("deepseek");
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
+  const [revealKey, setRevealKey] = useState(false);
+  const probe = useRef(0);
   const [apiKey, setApiKey] = useState("");
   const [sources, setSources] = useState(emptySources);
+  // Embedding service is configured separately from the chat model: it may live
+  // on another endpoint with its own key and dimension.
+  const [embedding, setEmbedding] = useState({
+    base_url: "",
+    model: "",
+    dimension: ""
+  });
+  const [embeddingKey, setEmbeddingKey] = useState("");
   const [test, setTest] = useState<{ status: "idle" | "running" | "ok" | "fail"; result: ConnectionTestResult | null }>({
     status: "idle",
     result: null
@@ -113,36 +130,59 @@ export function SettingsPanel({
   useEffect(() => {
     if (!open) return;
     setPane(initialPane);
+    setApiKey("");
+    setEmbeddingKey("");
+    setSources(emptySources);
     const controller = new AbortController();
     setLoadState("loading");
     getRuntimeSettings(controller.signal)
       .then((next) => {
+        if (controller.signal.aborted) return;
         const catalog = next.providers.length ? next.providers : providerCatalogFallback;
         const active = catalog.find((provider) => provider.id === next.selector_provider) ?? catalog[0];
         setStatus(next);
         setProviderId(active.id);
         setBaseUrl(next.selector_base_url || active.base_url);
         setModel(next.selector_model || active.models[0] || "");
+        setEmbedding({
+          base_url: next.research_embedding_base_url ?? "",
+          model: next.research_embedding_model ?? "",
+          dimension: next.research_embedding_dimension ? String(next.research_embedding_dimension) : ""
+        });
         setLoadState("idle");
       })
-      .catch(() => setLoadState("error"));
+      .catch(() => { if (!controller.signal.aborted) setLoadState("error"); });
     return () => controller.abort();
   }, [initialPane, open]);
 
   useEffect(() => {
     if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [onClose, open]);
 
+  useEffect(() => {
+    if (open) settingsTitle.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    probe.current++;
+    setTest({status:"idle", result:null});
+  }, [open, providerId, baseUrl, model, apiKey]);
+  useEffect(() => { setRevealKey(false); }, [open, pane, providerId]);
+
   if (!open) return null;
 
   const catalog = status?.providers.length ? status.providers : providerCatalogFallback;
   const activeProvider = catalog.find((provider) => provider.id === providerId) ?? catalog[0];
-  const providerSaved = status?.model_provider_configured && status.selector_provider === providerId;
+  const sameUrl = (a: string, b: string) => a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, "");
+  const providerSaved = status?.model_provider_configured && status.selector_provider === providerId &&
+    sameUrl(baseUrl, status.selector_base_url ?? "");
+  const validModel = Boolean(baseUrl.trim() && model.trim());
+  const waiting = loadState === "loading" || loadState === "saving";
   const secretPlaceholder = (configured?: boolean) => (configured ? "已保存；留空保持不变" : "粘贴 API Key");
   const sourcesConfigured = [
     status?.openalex_configured,
@@ -153,8 +193,9 @@ export function SettingsPanel({
 
   function selectProvider(provider: ModelProvider) {
     setProviderId(provider.id);
-    setBaseUrl(provider.base_url);
-    setModel(provider.models[0] ?? "");
+    const saved = provider.id === status?.selector_provider;
+    setBaseUrl(saved && status.selector_base_url || provider.base_url);
+    setModel(saved && status.selector_model || provider.models[0] || "");
     setApiKey("");
     setTest({ status: "idle", result: null });
   }
@@ -165,18 +206,29 @@ export function SettingsPanel({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (waiting || (pane === "model" && !validModel)) return;
     setLoadState("saving");
     const payload: RuntimeConfigUpdate = {
+      ...(pane === "sources" ? sources : {
       selector_provider: providerId,
-      selector_base_url: baseUrl,
-      selector_model: model,
-      ...(apiKey.trim() ? { selector_api_key: apiKey } : {}),
-      ...sources
+      selector_base_url: baseUrl.trim(),
+      selector_model: model.trim(),
+      ...(apiKey.trim() ? { selector_api_key: apiKey.trim() } : {}),
+      ...(embedding.base_url.trim() ? { research_embedding_base_url: embedding.base_url.trim() } : {}),
+      ...(embedding.model.trim() ? { research_embedding_model: embedding.model.trim() } : {}),
+      // A local service such as Ollama needs no key, so send the field only
+      // when the user actually typed something.
+      ...(embeddingKey.trim() ? { research_embedding_api_key: embeddingKey.trim() } : {}),
+      ...(embedding.dimension.trim() && Number(embedding.dimension) > 0
+        ? { research_embedding_dimension: Number(embedding.dimension) }
+        : {})
+      })
     };
     try {
       const next = await updateRuntimeSettings(payload);
       setStatus(next);
       setApiKey("");
+      setEmbeddingKey("");
       setSources(emptySources);
       setLoadState("saved");
       onSaved();
@@ -186,15 +238,19 @@ export function SettingsPanel({
   }
 
   async function runConnectionTest() {
+    if (!validModel || waiting) return;
+    const id = ++probe.current;
     setTest({ status: "running", result: null });
     try {
       const result = await testModelConnection({
-        base_url: baseUrl,
-        model,
-        ...(apiKey.trim() ? { api_key: apiKey } : {})
+        base_url: baseUrl.trim(),
+        model: model.trim(),
+        ...(apiKey.trim() ? { api_key: apiKey.trim() } : {})
       });
+      if (probe.current !== id) return;
       setTest({ status: result.ok ? "ok" : "fail", result });
     } catch {
+      if (probe.current !== id) return;
       setTest({
         status: "fail",
         result: { ok: false, latency_ms: null, model, error_code: "REQUEST_FAILED", detail: "无法连接设置接口，请确认后端正在运行。" }
@@ -215,140 +271,164 @@ export function SettingsPanel({
   }
 
   return (
-    <div
-      className="settings-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <aside className="modal-side">
-          <div className="side-title">
-            <strong id="settings-title">设置</strong>
-          </div>
-          <button className={pane === "model" ? "side-item active" : "side-item"} type="button" onClick={() => setPane("model")}>
+    <section className="settings-page" aria-labelledby="settings-title">
+      <nav className="modal-side" aria-label="设置分类">
+        <div className="side-title">
+          <h1 id="settings-title" ref={settingsTitle} tabIndex={-1}>设置</h1>
+        </div>
+          <button className={pane === "model" ? "side-item active" : "side-item"} type="button" aria-current={pane === "model" ? "page" : undefined} onClick={() => setPane("model")}>
             <SideIcon name="model" />
             模型服务
           </button>
-          <button className={pane === "sources" ? "side-item active" : "side-item"} type="button" onClick={() => setPane("sources")}>
+          <button className={pane === "sources" ? "side-item active" : "side-item"} type="button" aria-current={pane === "sources" ? "page" : undefined} onClick={() => setPane("sources")}>
             <SideIcon name="sources" />
             学术数据源
             {sourcesConfigured ? <span className="side-count">{sourcesConfigured}</span> : null}
           </button>
-          <button className={pane === "appearance" ? "side-item active" : "side-item"} type="button" onClick={() => setPane("appearance")}>
+          <button className={pane === "appearance" ? "side-item active" : "side-item"} type="button" aria-current={pane === "appearance" ? "page" : undefined} onClick={() => setPane("appearance")}>
             <SideIcon name="appearance" />
             外观
           </button>
-          <button className={pane === "data" ? "side-item active" : "side-item"} type="button" onClick={() => setPane("data")}>
+          <button className={pane === "data" ? "side-item active" : "side-item"} type="button" aria-current={pane === "data" ? "page" : undefined} onClick={() => setPane("data")}>
             <SideIcon name="data" />
             数据与关于
           </button>
-        </aside>
-
-        <form className="modal-main" onSubmit={(event) => void save(event)}>
+      </nav>
+      <div className="settings-content">
+        <button className="settings-back" type="button" onClick={onClose} aria-label="返回工作区" title="关闭设置 (Esc)"><X size={19}/></button>
+        <form className="modal-main" data-pane={pane} onSubmit={(event) => void save(event)}>
           {pane === "model" ? (
             <>
-              <h3>模型服务</h3>
-              <div className="provider-grid">
-                {catalog.map((provider) => (
-                  <button
-                    key={provider.id}
-                    type="button"
-                    className={providerId === provider.id ? "provider-card selected" : "provider-card"}
-                    onClick={() => selectProvider(provider)}
-                  >
-                    {providerSaved && status?.selector_provider === provider.id ? (
-                      <span className="pro-badge">已连接</span>
-                    ) : provider.local ? (
-                      <span className="pro-badge local">本地</span>
-                    ) : null}
-                    <span className="provider-logo" aria-hidden="true">
-                      {provider.glyph}
-                    </span>
-                    <strong>{provider.label}</strong>
-                    <small>{provider.description}</small>
-                  </button>
-                ))}
-              </div>
-
-              <div className="field-group">
-                <div className="field">
-                  <div className="field-lab">
-                    <label htmlFor="selector-api-key">API Key</label>
-                  </div>
-                  <div className="key-row">
-                    <input
-                      id="selector-api-key"
-                      type="password"
-                      value={apiKey}
-                      placeholder={
-                        activeProvider?.requires_api_key === false
-                          ? "本地模型通常无需 Key，可留空"
-                          : secretPlaceholder(providerSaved)
-                      }
-                      onChange={(event) => setApiKey(event.target.value)}
-                      autoComplete="new-password"
-                      spellCheck={false}
-                    />
-                    {providerSaved ? <span className="key-saved">已保存</span> : null}
+              <h2>模型服务</h2>
+              <div className="model-fields">
+                <div className="model-row provider-choice">
+                  <span>服务商</span>
+                  <ChoiceMenu label="模型服务商" value={providerId} disabled={waiting}
+                    options={catalog.map((p) => ({ value: p.id, label: p.label }))}
+                    onChange={(id) => selectProvider(catalog.find((p) => p.id === id)!)} />
+                </div>
+                <div className="model-row">
+                  <label htmlFor="selector-base-url">接口地址</label>
+                  <input id="selector-base-url" aria-label="接口地址 Base URL"
+                    value={baseUrl} placeholder="https://api.example.com/v1"
+                    onChange={e => setBaseUrl(e.target.value)} autoComplete="off" spellCheck={false}/>
+                </div>
+                <div className="model-row">
+                  <label htmlFor="selector-model">模型</label>
+                  <div className="model-input">
+                    <input id="selector-model" value={model} placeholder={activeProvider.local ? "如 qwen3:14b" : "模型名称"}
+                      onChange={e => setModel(e.target.value)} autoComplete="off" spellCheck={false}/>
+                    {activeProvider.models.length > 1 && <ChoiceMenu label="预设模型" value={model}
+                      options={activeProvider.models.map((name) => ({ value: name, label: name }))}
+                      onChange={setModel} />}
                   </div>
                 </div>
+                <div className="model-row">
+                  <label htmlFor="selector-api-key">API Key</label>
+                  <div className="model-input">
+                    <input id="selector-api-key" type={revealKey ? "text" : "password"} value={apiKey}
+                      placeholder={!activeProvider.requires_api_key ? "选填" : providerSaved ? "留空保留原密钥" : "粘贴 API Key"}
+                      onChange={e => setApiKey(e.target.value)} autoComplete="new-password" spellCheck={false}/>
+                    {apiKey ? <button type="button" aria-label={revealKey ? "隐藏密钥" : "显示密钥"}
+                      onClick={()=>setRevealKey(!revealKey)}>{revealKey ? <EyeOff/> : <Eye/>}</button>
+                      : providerSaved ? <small><CheckCircle2/>已保存</small> : null}
+                  </div>
+                </div>
+              </div>
+              <details className="embedding-details">
+                <summary><ChevronRight size={15}/><span>向量模型</span>
+                  <small>{status?.research_embedding_configured ? status.research_embedding_model : "选填"}</small>
+                </summary>
                 <div className="field-row2">
                   <div className="field">
                     <div className="field-lab">
-                      <label htmlFor="selector-base-url">接口地址 Base URL</label>
+                      <label htmlFor="embedding-base-url">向量接口地址</label>
                     </div>
                     <input
-                      id="selector-base-url"
-                      value={baseUrl}
-                      placeholder="https://your-endpoint/v1"
-                      onChange={(event) => setBaseUrl(event.target.value)}
+                      id="embedding-base-url"
+                      value={embedding.base_url}
+                      placeholder="http://127.0.0.1:11434/v1（Ollama）"
+                      onChange={(event) =>
+                        setEmbedding((current) => ({ ...current, base_url: event.target.value }))
+                      }
                       autoComplete="url"
                       spellCheck={false}
                     />
                   </div>
                   <div className="field">
                     <div className="field-lab">
-                      <label htmlFor="selector-model">模型</label>
+                      <label htmlFor="embedding-model">向量模型名称</label>
                     </div>
                     <input
-                      id="selector-model"
-                      value={model}
-                      list="provider-model-options"
-                      placeholder={activeProvider?.local ? "如 qwen3:14b（Ollama 自动发现）" : "模型名称"}
-                      onChange={(event) => setModel(event.target.value)}
+                      id="embedding-model"
+                      value={embedding.model}
+                      placeholder="如 qwen3-embedding:0.6b"
+                      onChange={(event) =>
+                        setEmbedding((current) => ({ ...current, model: event.target.value }))
+                      }
                       spellCheck={false}
                     />
-                    <datalist id="provider-model-options">
-                      {(activeProvider?.models ?? []).map((option) => (
-                        <option key={option} value={option} />
-                      ))}
-                    </datalist>
                   </div>
                 </div>
-              </div>
-
-              <div className="modal-actions">
-                <div className="test-cluster">
-                  <button className="btn ghost" type="button" onClick={() => void runConnectionTest()} disabled={test.status === "running"}>
-                    {test.status === "running" ? "测试中…" : test.status === "idle" ? "测试连接" : "重新测试"}
-                  </button>
-                  {test.status !== "idle" ? (
-                    <span className={`test-status ${test.status === "fail" ? "fail" : ""}`} aria-live="polite">
-                      {test.status === "ok" && test.result
-                        ? `✓ 连接成功 · 延迟 ${test.result.latency_ms ?? 0}ms · ${test.result.model ?? model} 可用`
-                        : test.status === "fail" && test.result
-                          ? `✗ ${test.result.error_code ?? "FAILED"}${test.result.detail ? `：${test.result.detail}` : ""}`
-                          : "正在发送一次最小对话请求…"}
-                    </span>
-                  ) : null}
+                <div className="field-row2">
+                  <div className="field">
+                    <div className="field-lab">
+                      <label htmlFor="embedding-dimension">向量维度</label>
+                    </div>
+                    <input
+                      id="embedding-dimension"
+                      type="number"
+                      min={1}
+                      value={embedding.dimension}
+                      placeholder="留空则按模型默认推断"
+                      onChange={(event) =>
+                        setEmbedding((current) => ({ ...current, dimension: event.target.value }))
+                      }
+                      spellCheck={false}
+                    />
+                  </div>
+                  <div className="field">
+                    <div className="field-lab">
+                      <label htmlFor="embedding-api-key">向量 API Key</label>
+                    </div>
+                    <div className="key-row">
+                      <input
+                        id="embedding-api-key"
+                        type="password"
+                        value={embeddingKey}
+                        placeholder={
+                          status?.research_embedding_configured
+                            ? "已保存"
+                            : "选填"
+                        }
+                        onChange={(event) => setEmbeddingKey(event.target.value)}
+                        autoComplete="new-password"
+                        spellCheck={false}
+                      />
+                      {status?.research_embedding_configured ? (
+                        <span className="key-saved">已保存</span>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
+              </details>
+              {test.result && <div className="probe-verdict" data-ok={test.result.ok} role="status">
+                {test.result.ok ? <CheckCircle2/> : <CircleAlert/>}
+                <span>{test.result.ok ? "连接成功" : test.result.detail || "连接失败"}
+                  {test.result.returned_model && <span>返回模型 {test.result.returned_model}</span>}
+                </span>
+                {test.result.latency_ms != null && <small>{test.result.latency_ms} ms</small>}
+              </div>}
+              <div className="modal-actions">
+                <button className="btn ghost probe-button" type="button" onClick={() => void runConnectionTest()}
+                  disabled={!validModel || waiting || test.status === "running"}>
+                  {test.status === "running" ? <><LoaderCircle size={16}/>测试中…</> : test.result ? "重新测试" : "测试连接"}
+                </button>
                 <div className="modal-actions-right">
                   <button className="btn ghost" type="button" onClick={onClose}>
                     取消
                   </button>
-                  <button className="btn primary" type="submit" disabled={loadState === "loading" || loadState === "saving"}>
+                  <button className="btn primary" type="submit" disabled={waiting || !validModel}>
                     {loadState === "saving" ? "保存中…" : "保存并应用"}
                   </button>
                 </div>
@@ -356,7 +436,7 @@ export function SettingsPanel({
               {loadState !== "idle" ? (
                 <p className={`save-feedback ${loadState === "error" ? "error" : ""}`} aria-live="polite">
                   {loadState === "saved"
-                    ? "已保存。后端重载中…"
+                    ? "设置已保存"
                     : loadState === "error"
                       ? "保存失败，请确认后端仍在运行。"
                       : "正在读取本地配置…"}
@@ -367,13 +447,12 @@ export function SettingsPanel({
 
           {pane === "sources" ? (
             <>
-              <h3>学术数据源</h3>
+              <h2>学术数据源</h2>
               <div className="source-list">
                 <div className="source-item">
                   <span className="source-logo" aria-hidden="true">OA</span>
                   <div className="source-info">
                     <strong>OpenAlex</strong>
-                    <small>推荐 · 论文与引用元数据召回</small>
                   </div>
                   <input
                     type="password"
@@ -388,7 +467,6 @@ export function SettingsPanel({
                   <span className="source-logo" aria-hidden="true">S2</span>
                   <div className="source-info">
                     <strong>Semantic Scholar</strong>
-                    <small>推荐 · 检索与一跳引用扩展</small>
                   </div>
                   <input
                     type="password"
@@ -403,7 +481,6 @@ export function SettingsPanel({
                   <span className="source-logo" aria-hidden="true">NC</span>
                   <div className="source-info">
                     <strong>PubMed (NCBI)</strong>
-                    <small>可选 · 提高限速，建议同时填联系邮箱</small>
                   </div>
                   <input
                     type="password"
@@ -418,7 +495,6 @@ export function SettingsPanel({
                   <span className="source-logo" aria-hidden="true">@</span>
                   <div className="source-info">
                     <strong>NCBI 联系邮箱</strong>
-                    <small>可选 · 与 NCBI Key 搭配使用</small>
                   </div>
                   <input
                     type="email"
@@ -433,7 +509,6 @@ export function SettingsPanel({
                   <span className="source-logo" aria-hidden="true">SP</span>
                   <div className="source-info">
                     <strong>Serper</strong>
-                    <small>可选 · Google Scholar / 网页补充召回</small>
                   </div>
                   <input
                     type="password"
@@ -448,14 +523,13 @@ export function SettingsPanel({
                   <span className="source-logo" aria-hidden="true">CX</span>
                   <div className="source-info">
                     <strong>Crossref / arXiv</strong>
-                    <small>无需 Key · 当前用法下直接可用</small>
                   </div>
                   <span className="key-saved">无需配置</span>
                 </div>
               </div>
               <div className="modal-actions">
                 <span className="test-status ok">
-                  {sourcesConfigured ? `✓ ${sourcesConfigured} 个数据源已配置` : "尚未配置可选数据源；基础检索仍然可用"}
+                  {sourcesConfigured ? `✓ ${sourcesConfigured} 个数据源已配置` : "未配置可选数据源"}
                 </span>
                 <div className="modal-actions-right">
                   <button className="btn primary" type="submit" disabled={loadState === "saving"}>
@@ -468,7 +542,15 @@ export function SettingsPanel({
 
           {pane === "appearance" ? (
             <>
-              <h3>外观</h3>
+              <h2>外观</h2>
+              <div className="avatar-field"><strong>个人头像</strong><div className="avatar-options">
+                {avatarNames.map((name, index) => <button type="button" key={name} aria-label={name} title={name}
+                  aria-pressed={avatar === index} disabled={avatarState === "saving"} onClick={async () => {
+                    setAvatarState("saving");
+                    try { await onAvatarChange(index); setAvatarState("ready"); }
+                    catch { setAvatarState("error"); }
+                  }}><Avatar index={index} /><span>{name}</span></button>)}
+              </div>{avatarState === "error" && <small role="alert">头像保存失败，请重试。</small>}</div>
               <div className="field-group">
                 <div className="field">
                   <div className="field-lab">
@@ -481,7 +563,7 @@ export function SettingsPanel({
                       onClick={() => changeTheme("light")}
                     >
                       <span className="theme-preview light" aria-hidden="true" />
-                      <strong>浅色 · 米纸</strong>
+                      <strong>浅色</strong>
                     </button>
                     <button
                       type="button"
@@ -489,7 +571,7 @@ export function SettingsPanel({
                       onClick={() => changeTheme("dark")}
                     >
                       <span className="theme-preview dark" aria-hidden="true" />
-                      <strong>深色 · 夜读</strong>
+                      <strong>深色</strong>
                     </button>
                     <button
                       type="button"
@@ -511,7 +593,8 @@ export function SettingsPanel({
                         ["cinnabar", "朱砂红"],
                         ["indigo", "墨水蓝"],
                         ["teal", "学术青"],
-                        ["amber", "批注赭石"]
+                        ["amber", "批注赭石"],
+                        ["violet", "紫藤"]
                       ] as Array<[AccentPreference, string]>
                     ).map(([value, label]) => (
                       <button
@@ -531,7 +614,7 @@ export function SettingsPanel({
 
           {pane === "data" ? (
             <>
-              <h3>数据与关于</h3>
+              <h2>数据与关于</h2>
               <div className="data-rows">
                 <div className="data-row">
                   <div className="data-info">
@@ -550,13 +633,12 @@ export function SettingsPanel({
                     <strong>版本</strong>
                     <small>v0.2.0</small>
                   </div>
-                  <span className="key-saved">本地版</span>
                 </div>
               </div>
             </>
           ) : null}
         </form>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

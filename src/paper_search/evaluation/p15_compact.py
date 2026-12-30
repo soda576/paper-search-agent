@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from paper_search.evaluation.p14_config import P14_FLASH_MODEL
 from paper_search.evaluation.p14_dedup import DeduplicatedCandidatePool, FusedCandidate
+from paper_search.providers import response_model_matches
 
 P15_RANKER_SCHEMA_VERSION = "p15-ranker-response-v1"
 P15_JUDGE_SCHEMA_VERSION = "p15-judge-response-v3"
@@ -229,7 +230,9 @@ class P15CompactClient:
             raise P15CompactError("P15_SELECTOR_TIMEOUT") from error
         except (httpx.HTTPError, ValueError) as error:
             raise P15CompactError("P15_SELECTOR_REQUEST_FAILED") from error
-        if not isinstance(body, dict) or body.get("model") != self.configuration.model:
+        if not isinstance(body, dict) or not response_model_matches(
+            self.configuration.model, body.get("model"), self.base_url
+        ):
             raise P15CompactError("P15_SELECTOR_MODEL_MISMATCH")
         try:
             choice = body["choices"][0]
@@ -301,6 +304,7 @@ def validate_ranker_record(
     record: P15RankerRecord,
     pool: DeduplicatedCandidatePool,
     configuration: P15Configuration,
+    *, base_url: str = "",
 ) -> None:
     expected = tuple(item.candidate.id for item in pool.candidates[:20])
     if record.source_snapshot_sha256 != pool.source_snapshot_sha256:
@@ -310,7 +314,7 @@ def validate_ranker_record(
     if record.candidate_ids != expected or set(record.ranked_candidate_ids) != set(expected):
         raise ValueError("P15 Ranker candidate IDs mismatch")
     if (
-        record.trace.actual_model != configuration.model
+        not response_model_matches(configuration.model, record.trace.actual_model, base_url)
         or record.trace.reasoning_content_present
         or record.trace.total_tokens <= 0
     ):

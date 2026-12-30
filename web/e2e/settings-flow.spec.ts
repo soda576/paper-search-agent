@@ -7,34 +7,41 @@ test("settings panel opens, switches provider presets, and closes safely", async
   });
 
   await page.goto("/");
-  await expect(page.getByText("后端已连接", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "研究问题或论文条件" })).toBeEmpty();
 
   await page.getByRole("button", { name: "打开运行设置" }).click();
-  const dialog = page.getByRole("dialog", { name: "设置" });
-  await expect(dialog.getByRole("heading", { name: "模型服务" })).toBeVisible();
+  const settings = page.getByRole("region", { name: "设置", exact: true });
+  await expect(settings.getByRole("heading", { name: "模型服务" })).toBeVisible();
+
+  await expect(page.getByRole("textbox", { name: "研究问题或论文条件" })).toHaveCount(0);
 
   // 已保存配置应回填到表单
-  const baseUrl = dialog.getByLabel("接口地址 Base URL");
+  const baseUrl = settings.getByLabel("接口地址 Base URL", { exact: true });
   await expect(baseUrl).toHaveValue(/https?:\/\//);
 
   // 切换服务商预设应自动带出 Base URL 与模型
-  await dialog.getByRole("button", { name: /Ollama/ }).click();
+  await settings.getByRole("combobox", { name: "模型服务商" }).click();
+  await settings.getByRole("option", { name: /Ollama/ }).click();
   await expect(baseUrl).toHaveValue("http://127.0.0.1:11434/v1");
-  await expect(dialog.getByLabel("API Key")).toHaveAttribute("placeholder", /本地模型/);
+  await expect(settings.getByLabel("API Key", { exact: true })).toHaveAttribute(
+    "placeholder",
+    "选填"
+  );
 
-  await dialog.getByRole("button", { name: /智谱 GLM/ }).click();
+  await settings.getByRole("combobox", { name: "模型服务商" }).click();
+  await settings.getByRole("option", { name: /智谱 GLM/ }).click();
   await expect(baseUrl).toHaveValue("https://open.bigmodel.cn/api/paas/v4");
-  await expect(dialog.getByLabel("模型", { selector: "input" })).toHaveValue("glm-4.7");
+  await expect(settings.getByLabel("模型", { exact: true })).toHaveValue("glm-4.7");
 
   // 侧栏 pane 切换
-  await dialog.getByRole("button", { name: /外观/ }).click();
-  await expect(dialog.getByText("强调色", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: /学术数据源/ }).click();
-  await expect(dialog.getByText("Crossref / arXiv")).toBeVisible();
+  await settings.getByRole("button", { name: /外观/ }).click();
+  await expect(settings.getByText("强调色", { exact: true })).toBeVisible();
+  await settings.getByRole("button", { name: /学术数据源/ }).click();
+  await expect(settings.getByText("Crossref / arXiv")).toBeVisible();
 
   // Escape 关闭不保存
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "设置" })).toHaveCount(0);
+  await expect(settings).toHaveCount(0);
 
   expect(consoleIssues).toEqual([]);
 });

@@ -47,10 +47,11 @@ class EvidenceJudge:
         candidates: Sequence[PaperCandidate],
     ) -> JudgeOutcome:
         selected = list(candidates[: self.limits.max_candidates])
-        results = {
+        deterministic_results = {
             candidate.id: self.fallback.verify(intent, candidate)
             for candidate in selected
         }
+        results = deterministic_results.copy()
         batch_count = 0
         prompt_tokens = 0
         completion_tokens = 0
@@ -84,7 +85,9 @@ class EvidenceJudge:
                 fallback_count += outcome.trace.fallback_count
                 fallback_reasons.extend(outcome.trace.fallback_reasons)
         decisions = tuple(
-            self._paper_decision(intent, candidate, results[candidate.id])
+            self._paper_decision(
+                intent, candidate, results[candidate.id], deterministic_results[candidate.id]
+            )
             for candidate in selected
         )
         return JudgeOutcome(
@@ -127,8 +130,8 @@ class EvidenceJudge:
         intent: ParsedSearchIntent,
         candidate: PaperCandidate,
         result: VerificationResult,
+        deterministic: VerificationResult,
     ) -> PaperEvidenceDecision:
-        deterministic = self.fallback.verify(intent, candidate)
         model_by_id = {
             judgement.criterion_id: judgement
             for judgement in result.judgements

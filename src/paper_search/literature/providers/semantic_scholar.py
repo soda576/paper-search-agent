@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 
 import httpx
 
@@ -13,7 +14,7 @@ from paper_search.orchestration.budget import (
 
 _FIELDS = (
     "paperId,corpusId,externalIds,title,authors,year,venue,abstract,url,"
-    "openAccessPdf,citationCount"
+    "openAccessPdf,citationCount,publicationVenue"
 )
 
 
@@ -31,6 +32,7 @@ class SemanticScholarSource:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.settings = settings
+        self.client: httpx.AsyncClient | None = None
         self.transport = transport
         self.rate_gate = rate_gate or AsyncRateGate(
             2.0 if settings.semantic_scholar_api_key else 0.0
@@ -38,6 +40,10 @@ class SemanticScholarSource:
         self.retry_backoff_seconds = retry_backoff_seconds
         self.max_attempts = max_attempts
         self.sleep = sleep
+
+    @property
+    def request_attempt_limit(self) -> int:
+        return self.max_attempts or (3 if self.settings.semantic_scholar_api_key else 2)
 
     async def search(
         self,
@@ -61,6 +67,8 @@ class SemanticScholarSource:
             )
         if not query.title_match:
             params["limit"] = min(query.limit, 100)
+            if query.venues:
+                params["venue"] = ",".join(query.venues)
         endpoint = self.settings.semantic_scholar_url
         if query.title_match:
             endpoint = f"{endpoint.rstrip('/')}/match"
@@ -75,10 +83,9 @@ class SemanticScholarSource:
             if self.settings.semantic_scholar_api_key
             else {}
         )
-        async with httpx.AsyncClient(
+        async with nullcontext(self.client) if self.client and self.transport is None else httpx.AsyncClient(
             transport=self.transport,
             timeout=timeout,
-            headers=headers,
             trust_env=False,
         ) as client:
             response = await self._request(
@@ -86,6 +93,7 @@ class SemanticScholarSource:
                 endpoint,
                 params,
                 ledger=ledger,
+                headers=headers,
                 not_found_is_empty=query.title_match,
             )
         if response.status_code == 404:
@@ -131,9 +139,10 @@ class SemanticScholarSource:
         params: dict[str, str | int],
         *,
         ledger: ApiCallLedger | None = None,
+        headers: dict[str, str] | None = None,
         not_found_is_empty: bool = False,
     ) -> httpx.Response:
-        max_attempts = self.max_attempts or (3 if self.settings.semantic_scholar_api_key else 2)
+        max_attempts = self.request_attempt_limit
         for attempt in range(max_attempts):
             try:
                 await self.rate_gate.wait(
@@ -144,7 +153,7 @@ class SemanticScholarSource:
                     "API_BUDGET_EXHAUSTED", "Semantic Scholar request budget exhausted"
                 ) from error
             try:
-                response = await client.get(endpoint, params=params)
+                response = await client.get(endpoint, params=params, headers=headers)
             except httpx.RequestError as error:
                 if attempt < max_attempts - 1:
                     continue
@@ -153,9 +162,19 @@ class SemanticScholarSource:
                 ) from error
             if response.status_code == 429 or response.status_code >= 500:
                 if attempt < max_attempts - 1:
-                    await self.sleep(
-                        self.retry_backoff_seconds * (attempt + 1)
-                    )
+                    delay = self.retry_backoff_seconds * (attempt + 1)
+                    # Skip only a rate-limited retry once other sources satisfy the full request.
+                    if response.status_code == 429 and ledger is not None and ledger.stop_retries is not None:
+                        try:
+                            await asyncio.wait_for(ledger.stop_retries.wait(), timeout=delay)
+                        except TimeoutError:
+                            pass
+                        else:
+                            raise LiteratureSourceError(
+                                "SOURCE_UNAVAILABLE", "Semantic Scholar is rate limited"
+                            )
+                    else:
+                        await self.sleep(delay)
                     continue
                 raise LiteratureSourceError("SOURCE_UNAVAILABLE", "Semantic Scholar is unavailable")
             if response.status_code == 404 and not_found_is_empty:
@@ -202,15 +221,16 @@ class SemanticScholarSource:
             title=title,
             authors=authors,
             year=item.get("year") if isinstance(item.get("year"), int) else None,
+            venue_type=(
+                item["publicationVenue"].get("type")
+                if isinstance(item.get("publicationVenue"), dict)
+                else None
+            ),
             venue=item.get("venue") if isinstance(item.get("venue"), str) else None,
             abstract=item.get("abstract") if isinstance(item.get("abstract"), str) else None,
             doi=doi.casefold() if isinstance(doi, str) and doi else None,
             arxiv_id=arxiv_id if isinstance(arxiv_id, str) and arxiv_id else None,
             source_url=source_url,
             landing_url=landing_url if isinstance(landing_url, str) and landing_url else None,
-            citation_count=(
-                item["citationCount"]
-                if isinstance(item.get("citationCount"), int)
-                else None
-            ),
+            citation_count=(item["citationCount"] if isinstance(item.get("citationCount"), int) else None),
         )

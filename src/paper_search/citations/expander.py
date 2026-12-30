@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Protocol
@@ -75,26 +76,44 @@ class CitationExpander:
         returned_count = 0
         successful_seed_count = 0
         selected_seeds = seeds[: self.limits.max_seeds]
+        providers = [self._provider_for(seed) for seed in selected_seeds]
+        first_provider = providers[0] if providers else None
+        per_seed = getattr(first_provider, "max_requests_per_seed", 0)
 
-        for seed in selected_seeds:
-            provider = self._provider_for(seed)
+        async def fetch_related(
+            seed: PaperCandidate, provider: CitationProvider
+        ) -> Sequence[RelatedPaper]:
+            if relation_type is RelationType.CITED_BY:
+                return await provider.related(
+                    seed, limit=fan_out, ledger=call_ledger, relation_type=relation_type
+                )
+            return await provider.related(seed, limit=fan_out, ledger=call_ledger)
+
+        batch = None
+        # Each seed can use its full retry allowance. Under a tight budget,
+        # keep the priority of the sequential path.
+        if (
+            first_provider is not None
+            and 1 < len(selected_seeds) <= 3
+            and all(provider is first_provider for provider in providers)
+            and per_seed > 0
+            and len(selected_seeds) * per_seed <= call_ledger.max_calls - initial_api_calls
+        ):
+            batch = await asyncio.gather(
+                *(fetch_related(seed, first_provider) for seed in selected_seeds),
+                return_exceptions=True,
+            )
+
+        for index, (seed, provider) in enumerate(zip(selected_seeds, providers, strict=True)):
             if provider is None:
                 failures.append(f"{seed.id}:CITATION_PROVIDER_UNAVAILABLE")
                 continue
             try:
-                if relation_type is RelationType.CITED_BY:
-                    related_papers = await provider.related(
-                        seed,
-                        limit=fan_out,
-                        ledger=call_ledger,
-                        relation_type=relation_type,
-                    )
-                else:
-                    related_papers = await provider.related(
-                        seed,
-                        limit=fan_out,
-                        ledger=call_ledger,
-                    )
+                related_papers = (
+                    await fetch_related(seed, provider) if batch is None else batch[index]
+                )
+                if isinstance(related_papers, BaseException):
+                    raise related_papers
             except BudgetExhausted:
                 failures.append(f"{seed.id}:API_BUDGET_EXHAUSTED")
                 break

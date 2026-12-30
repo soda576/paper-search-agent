@@ -101,9 +101,12 @@ class FixtureController:
         budget: SearchBudget,
         *,
         use_query_evolution: bool = False,
+        on_first_candidates=None,
     ) -> SearchExecution:
         self.intents.append(intent)
         self.budgets.append(budget)
+        if on_first_candidates and self.execution.candidates:
+            on_first_candidates(list(self.execution.candidates))
         return self.execution.model_copy(deep=True)
 
 
@@ -331,12 +334,15 @@ async def test_service_uses_p15r_top_five_as_formal_results_and_keeps_more_separ
         p15_final_ranker=final_ranker,
     )
 
+    stages: list[tuple[str, str]] = []
     created = await service.search(
-        CreateSearch(query="graph attention", top_k=50, competition_mode=True)
+        CreateSearch(query="graph attention", top_k=50, competition_mode=True),
+        progress=lambda key, status, _message, _elapsed: stages.append((key, status)),
     )
     results = service.results(created.id)
 
     assert results is not None
+    assert stages.index(("academic_search", "completed")) < stages.index(("query_evolver", "running"))
     expected_input_ids = [
         str(item.candidate.id)
         for item in final_ranker._pool(
@@ -739,3 +745,61 @@ def test_repository_loads_legacy_search_without_execution_trace() -> None:
 
     assert SearchRead.model_validate(legacy_payload).execution_trace is None
     assert SearchRead.model_validate(legacy_payload).metrics is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fallback", [False, True])
+@pytest.mark.parametrize("all_miss", [False, True])
+async def test_supervisor_preserves_stable_approval_order_and_fallback(
+    monkeypatch, fallback, all_miss
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from paper_search.literature.search_service import _AgentWorkflowOutcome
+
+    execution = fixed_execution()
+    # Keep two members of each tier to check stability within the tier.
+    names = ["other-a", "high", "joint-a", "protected", "joint-b", "other-b", "excluded"]
+    candidates = [
+        execution.candidates[0].model_copy(update={
+            "id": UUID(int=index + 100), "title": name,
+            "relevance_band": RelevanceBand.EXCLUDED if name == "excluded" else RelevanceBand.PARTIAL,
+        })
+        for index, name in enumerate(names)
+    ]
+    execution = execution.model_copy(update={"candidates": tuple(candidates)})
+    controller = FixtureController(execution)
+    controller.query_evolver = object()
+    service = service_with_controller(controller, model_selector=FixtureModelSelector())
+    service.supervisor = BoundedSupervisor(BoundaryReviewSupervisorProvider())
+    verifications = {
+        candidate.id: VerificationResult(
+            candidate_id=candidate.id,
+            band=RelevanceBand.HIGH if name == "high" and not all_miss else RelevanceBand.PARTIAL,
+            score=0.5,
+            reasons=("fixture",),
+        )
+        for name, candidate in zip(names, candidates, strict=True)
+    }
+    monkeypatch.setattr(service, "_run_supervised_workflow", AsyncMock(return_value=_AgentWorkflowOutcome(
+        execution=execution,
+        verifications=verifications,
+        supervisor_traces=[],
+        selector_traces=[{"fallback_count": int(fallback)}],
+    )))
+    monkeypatch.setattr(service.reranker, "rank", lambda *_args: candidates)
+    monkeypatch.setattr(
+        "paper_search.literature.search_service.jointly_supported_candidate_ids",
+        lambda *_args: () if all_miss else (candidates[2].id, candidates[4].id),
+    )
+    monkeypatch.setattr(
+        service, "_exact_title_candidate_ids",
+        lambda *_args: set() if all_miss else {candidates[3].id},
+    )
+
+    created = await service.search(CreateSearch(query="graph attention", top_k=10, use_supervisor=True))
+
+    expected = [] if all_miss else ["joint-a", "joint-b", "high", "protected"]
+    if fallback:
+        expected = names[:-1] if all_miss else [*expected, "other-a", "other-b"]
+    assert [item.title for item in service.results(created.id).items] == expected

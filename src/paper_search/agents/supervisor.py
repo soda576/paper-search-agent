@@ -8,6 +8,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from paper_search.planning.models import ParsedSearchIntent, QueryPurpose
+from paper_search.providers import response_model_matches
 from paper_search.verification.models import CriterionVerdict
 
 
@@ -211,7 +212,9 @@ class OpenAICompatibleSupervisorProvider:
             choice = body["choices"][0]
             message = choice["message"]
             if self.model == "deepseek-v4-flash":
-                if body.get("model") != self.model:
+                if not response_model_matches(
+                    self.model, body.get("model"), self.base_url
+                ):
                     raise SupervisorProviderError(
                         "SUPERVISOR_MODEL_MISMATCH",
                         prompt_tokens=prompt_tokens,

@@ -31,9 +31,9 @@ describe("PaperCard summary states", () => {
       <PaperCard paper={paper} summarizing={false} onSummarize={() => undefined} />
     );
 
-    expect(html).toContain("尚未生成中文总结");
+    expect(html).not.toContain("尚未生成中文总结");
     expect(html).toContain("生成摘要");
-    expect(html).not.toContain("正在基于论文摘要生成");
+    expect(html).not.toContain("生成摘要中");
   });
 
   it("shows loading copy only for an explicit summary request", () => {
@@ -41,7 +41,7 @@ describe("PaperCard summary states", () => {
       <PaperCard paper={paper} summarizing onSummarize={() => undefined} />
     );
 
-    expect(html).toContain("正在基于论文摘要生成");
-    expect(html).not.toContain("尚未生成中文总结");
+    expect(html).toContain("生成摘要中");
+    expect(html).not.toContain("生成摘要</button>");
   });
 });

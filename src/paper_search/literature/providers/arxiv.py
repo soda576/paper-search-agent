@@ -1,10 +1,14 @@
+import asyncio
 import re
 import xml.etree.ElementTree as ET
+from contextlib import nullcontext
+from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 import httpx
 
 from paper_search.config import Settings
+from paper_search.literature.candidate_pool import normalize_arxiv_id, normalize_title
 from paper_search.literature.sources import LiteratureQuery, LiteratureSourceError, SourcePaper
 from paper_search.orchestration.budget import ApiCallLedger, AsyncRateGate, BudgetExhausted
 
@@ -33,6 +37,17 @@ def _arxiv_identifier(source_url: str) -> tuple[str, str] | None:
     return re.sub(r"v\d+$", "", raw_id), f"https://arxiv.org/abs/{raw_id}"
 
 
+class _CitationMetadata(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.values = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "meta":
+            values = dict(attrs)
+            self.values[values.get("name")] = values.get("content") or ""
+
+
 class ArxivSource:
     name = "arxiv"
 
@@ -45,7 +60,29 @@ class ArxivSource:
     ) -> None:
         self.settings = settings
         self.transport = transport
+        self.client: httpx.AsyncClient | None = None
         self.rate_gate = rate_gate or AsyncRateGate(3.0)
+
+    async def abstract_by_id(self, paper_id: str, title: str, *, ledger=None) -> str | None:
+        if not re.fullmatch(r"\d{4}\.\d{4,5}", paper_id):
+            return None
+        try:
+            async with asyncio.timeout(2.4):
+                await self.rate_gate.wait(before_start=ledger.reserve if ledger else None)
+                async with httpx.AsyncClient(transport=self.transport, trust_env=False) as client:
+                    response = await client.get(f"https://arxiv.org/abs/{paper_id}")
+        except (TimeoutError, httpx.RequestError, BudgetExhausted):
+            return None
+        if not response.is_success:
+            return None
+        parser = _CitationMetadata()
+        parser.feed(response.text.partition("</head>")[0])
+        meta = parser.values
+        if normalize_arxiv_id(meta.get("citation_arxiv_id")) != paper_id:
+            return None
+        if normalize_title(meta.get("citation_title", "")) != normalize_title(title):
+            return None
+        return " ".join(meta.get("citation_abstract", "").split()) or None
 
     async def search(
         self,
@@ -69,7 +106,7 @@ class ArxivSource:
             write=self.settings.read_timeout_seconds,
             pool=self.settings.connect_timeout_seconds,
         )
-        async with httpx.AsyncClient(
+        async with nullcontext(self.client) if self.client and self.transport is None else httpx.AsyncClient(
             transport=self.transport,
             timeout=timeout,
             trust_env=False,

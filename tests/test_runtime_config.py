@@ -147,3 +147,14 @@ def test_runtime_config_read_reports_provider_and_catalog(
     ollama = next(provider for provider in status.providers if provider.id == "ollama")
     assert ollama.requires_api_key is False
     assert ollama.local is True
+
+
+def test_changing_endpoint_without_key_does_not_reuse_previous_key(tmp_path, monkeypatch):
+    path = tmp_path / "runtime.env"
+    monkeypatch.setenv("PAPER_SEARCH_KEY_FILE", str(path))
+    store = RuntimeConfigStore(path)
+    store.update(
+        RuntimeConfigUpdate(selector_base_url="https://one.example/v1", selector_api_key="first-key")
+    )
+    store.update(RuntimeConfigUpdate(selector_base_url="https://two.example/v1", selector_provider="custom"))
+    assert "first-key" not in path.read_text()

@@ -96,6 +96,7 @@ class QueryAnalysisTrace(BaseModel):
 
 
 class ParsedSearchIntent(BaseModel):
+    title_hint: str | None = None
     original_query: str = Field(min_length=2)
     task_type: QueryTaskType = QueryTaskType.PAPER_SET
     semantic_query: str | None = None

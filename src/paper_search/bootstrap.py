@@ -13,9 +13,11 @@ from paper_search.citations.providers.semantic_scholar import (
     SemanticScholarCitationProvider,
 )
 from paper_search.config import Settings
+from paper_search.literature.flash_recall import MODEL, FlashRecall
 from paper_search.literature.providers.arxiv import ArxivSource
 from paper_search.literature.providers.crossref import CrossrefSource
 from paper_search.literature.providers.local_bm25 import LocalBm25Source
+from paper_search.literature.providers.local_index import LocalIndexSource
 from paper_search.literature.providers.openalex import OpenAlexSource
 from paper_search.literature.providers.pubmed import PubMedSource
 from paper_search.literature.providers.semantic_scholar import SemanticScholarSource
@@ -60,9 +62,12 @@ def build_default_service(settings: Settings) -> SearchService:
     if settings.serper_api_key:
         providers["serper"] = SerperSource(settings, hydrator=arxiv)
     if settings.local_corpus_path is not None:
-        providers["local_bm25"] = LocalBm25Source(
-            settings.local_corpus_path
-        )
+        if settings.local_corpus_path.suffix == ".sqlite3":
+            providers["local_index"] = LocalIndexSource(
+                settings.local_corpus_path, embedding_base_url=settings.research_embedding_base_url,
+            )
+        else:
+            providers["local_bm25"] = LocalBm25Source(settings.local_corpus_path)
     if settings.source_snapshot_mode != "off":
         if settings.source_snapshot_dir is None:
             raise ValueError(
@@ -187,6 +192,10 @@ def build_default_service(settings: Settings) -> SearchService:
     return SearchService(
         SearchRepository(str(settings.data_dir / "searches.sqlite3")),
         list(providers.values()),
+        flash=FlashRecall(settings.selector_base_url, settings.selector_api_key)
+        if (settings.selector_model == MODEL and settings.selector_api_key and
+            settings.selector_base_url.rstrip("/") in {"https://api.deepseek.com", "https://api.deepseek.com/v1"})
+        else None,
         planner=QueryPlanner(
             reference_year=date.today().year,
             augmenter=query_augmenter,

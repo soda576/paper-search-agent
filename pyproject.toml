@@ -6,7 +6,11 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
   "fastapi>=0.115,<1",
   "httpx[socks]>=0.27,<1",
+  "numpy>=1.26,<3",
   "pydantic>=2.10,<3",
+  "pypdf>=5.1,<7",
+  "python-multipart>=0.0.20,<1",
+  "reportlab>=4.4,<5",
   "uvicorn>=0.34,<1",
 ]
 

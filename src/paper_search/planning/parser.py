@@ -35,7 +35,17 @@ class DeterministicConstraintParser:
         self.reference_year = reference_year
 
     def parse(self, command: CreateSearch) -> ParsedConstraints:
-        parsed_from, parsed_to, year_warnings = self._parse_years(command.query)
+        query = command.query
+        if command.desktop_mode == "local" and re.fullmatch(
+            r"(?:(?:arxiv|doi):\s*|https?://(?:arxiv\.org/(?:abs|pdf)/|(?:dx\.)?doi\.org/))?"
+            r"(?:\d{4}\.\d{4,5}(?:v\d+)?(?:\.pdf)?|[a-z.-]+/\d{7}(?:v\d+)?|10\.\d{4,9}/\S+)",
+            query.strip(),
+            re.IGNORECASE,
+        ):
+            query = ""
+        parsed_from, parsed_to, year_warnings = self._parse_years(
+            query, directional=bool(command.desktop_mode and not command.competition_mode)
+        )
         year_from = command.year_from if command.year_from is not None else parsed_from
         year_to = command.year_to if command.year_to is not None else parsed_to
         publication_types = self._parse_publication_types(command.query)
@@ -78,6 +88,8 @@ class DeterministicConstraintParser:
     def _parse_years(
         self,
         query: str,
+        *,
+        directional: bool = False,
     ) -> tuple[int | None, int | None, tuple[PlanningWarning, ...]]:
         if re.search(r"今年|(?:this|current)\s+year", query, flags=re.IGNORECASE):
             return self.reference_year, self.reference_year, ()
@@ -89,6 +101,20 @@ class DeterministicConstraintParser:
         for pattern in range_patterns:
             if match := re.search(pattern, query, flags=re.IGNORECASE):
                 return int(match["start"]), int(match["end"]), ()
+
+        if directional:
+            after = re.search(
+                r"\bafter\s+((?:19|20)\d{2})\b|((?:19|20)\d{2})\s*年?(?:之后|以后|后)", query, re.I
+            )
+            before = re.search(
+                r"\bbefore\s+((?:19|20)\d{2})\b|((?:19|20)\d{2})\s*年?(?:之前|以前|前)", query, re.I
+            )
+            if after or before:
+                return (
+                    int(after[1] or after[2]) + 1 if after else None,
+                    int(before[1] or before[2]) - 1 if before else None,
+                    (),
+                )
 
         lower_bound_patterns = (
             r"(?P<start>\d{4})\s*年?以来",

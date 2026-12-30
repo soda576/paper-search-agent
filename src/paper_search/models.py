@@ -1,8 +1,10 @@
+import re
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from paper_search.planning.models import ParsedSearchIntent
 from paper_search.verification.models import CriterionJudgement, RelevanceBand
@@ -37,6 +39,33 @@ class EvidenceLevel(StrEnum):
     ABSTRACT = "ABSTRACT"
 
 
+def requested_paper_count(query: str) -> int | None:
+    """Use the latest explicit output quantity across follow-up turns."""
+    number = r"[0-9]+|[零〇一二两三四五六七八九十百]+"
+    matches = re.finditer(
+        rf"(?:找|搜索|搜|查找|查询|要|取|给我|推荐|返回|列出|筛选|检索|改为|改成|保留|精选|需要|给出|总共|共计|数量为|数量是|前|^|[，,：:])(?:一下)?\s*({number})\s*篇"
+        r"|\b(?:find|give me|return|show|list|top)\s+(\d+)\s+"
+        r"(?:[a-z-]+\s+){0,3}(?:papers|articles|studies)\b",
+        query,
+        re.I | re.M,
+    )
+    values = [m[1] or m[2] for m in matches]
+    if not values:
+        return None
+    value = values[-1]
+    if value.isdecimal():
+        return int(value)
+    digits = dict(zip("零一二三四五六七八九", range(10), strict=True)) | {"〇": 0, "两": 2}
+    total = digit = 0
+    for char in value:
+        if char in "十百":
+            total += (digit or 1) * (10 if char == "十" else 100)
+            digit = 0
+        else:
+            digit = digits[char]
+    return total + digit
+
+
 class CreateSearch(BaseModel):
     query: str = Field(min_length=2, max_length=1_000)
     top_k: int = Field(default=10, ge=1, le=250)
@@ -48,6 +77,17 @@ class CreateSearch(BaseModel):
     use_crawler: bool = False
     use_supervisor: bool = False
     competition_mode: bool = False
+    desktop_mode: Literal["balanced", "deep", "local"] | None = None
+    flash_assist: bool | None = None
+    refresh: bool = False
+
+    @model_validator(mode="after")
+    def apply_desktop_quantity(self):
+        if self.desktop_mode and (count := requested_paper_count(self.query)) is not None:
+            if not 1 <= count <= 250:
+                raise ValueError("检索篇数须在 1 至 250 之间")
+            self.top_k = count
+        return self
 
 
 class PaperProvenance(BaseModel):
@@ -66,6 +106,8 @@ class PaperCandidate(BaseModel):
     authors: tuple[str, ...]
     year: int | None
     venue: str | None
+    venue_type: str | None = None
+    recommendation_note: str | None = None
     abstract: str | None
     source_url: str
     arxiv_id: str | None = None
@@ -77,12 +119,14 @@ class PaperCandidate(BaseModel):
     citation_count: int | None = Field(default=None, ge=0)
     provenance: list[PaperProvenance] = Field(default_factory=list)
     ranking_score: float | None = None
+    ranking_components: dict[str, float] | None = None
     relevance_band: RelevanceBand | None = None
     criterion_judgements: list[CriterionJudgement] = Field(default_factory=list)
     match_reasons: tuple[str, ...] = ()
 
 
 class SearchRead(BaseModel):
+    requested_count: int | None = None
     id: UUID
     query: str
     top_k: int
@@ -96,7 +140,12 @@ class SearchRead(BaseModel):
     created_at: datetime
 
 
+class SearchHistoryRename(BaseModel):
+    title: str = Field(min_length=1, max_length=100, pattern=r"\S")
+
+
 class SearchHistoryRead(BaseModel):
+    title: str | None = None
     id: UUID
     query: str
     status: SearchStatus
@@ -123,6 +172,8 @@ class SearchJobRead(BaseModel):
     status: SearchJobStatus
     current_stage: str | None = None
     stages: list[SearchStageRead]
+    preview_papers: list[PaperCandidate] = Field(default_factory=list)
+    cached: bool = False
     search_id: UUID | None = None
     error_code: str | None = None
     created_at: datetime
@@ -156,6 +207,12 @@ class SummaryBatchRead(BaseModel):
     provider_calls: int = Field(default=0, ge=0)
 
 
+class AbstractTranslationRead(BaseModel):
+    paper_id: UUID
+    translation: str
+    cached: bool = False
+
+
 class LibraryFolderCreate(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
@@ -175,6 +232,7 @@ class LibraryPaperCreate(BaseModel):
     search_id: UUID
     paper_id: UUID
     folder_id: int | None = None
+    new_folder_name: str | None = Field(default=None, min_length=1, max_length=80)
 
 
 class LibraryPaperMove(BaseModel):
@@ -216,6 +274,7 @@ class SystemCapabilities(BaseModel):
     deep_search_available: bool
     model_selector_available: bool
     supervisor_available: bool
+    local_search_available: bool = False
     default_mode: SearchMode = SearchMode.FAST
     default_top_k: int = Field(default=10, ge=1, le=250)
     max_top_k: int = Field(default=250, ge=1, le=250)
@@ -231,6 +290,12 @@ class RuntimeConfigUpdate(BaseModel):
     ncbi_api_key: str | None = Field(default=None, max_length=500)
     ncbi_email: str | None = Field(default=None, max_length=320)
     serper_api_key: str | None = Field(default=None, max_length=500)
+    # All new fields are optional, so an older settings request never clears
+    # embedding values that are already stored.
+    research_embedding_base_url: str | None = Field(default=None, max_length=500)
+    research_embedding_api_key: str | None = Field(default=None, max_length=500)
+    research_embedding_model: str | None = Field(default=None, max_length=120)
+    research_embedding_dimension: int | None = Field(default=None, ge=1, le=8192)
 
     @field_validator("*")
     @classmethod
@@ -252,7 +317,12 @@ class ModelProviderRead(BaseModel):
     color: str
 
 
+class AvatarPreference(BaseModel):
+    avatar: int = Field(ge=0, le=3)
+
+
 class RuntimeConfigRead(BaseModel):
+    avatar: int = 0
     model_provider_configured: bool
     openalex_configured: bool
     semantic_scholar_configured: bool
@@ -263,6 +333,11 @@ class RuntimeConfigRead(BaseModel):
     selector_provider: str | None = None
     selector_base_url: str | None = None
     selector_model: str | None = None
+    # Never includes the API key: only the endpoint, model and a configured flag.
+    research_embedding_base_url: str | None = None
+    research_embedding_model: str | None = None
+    research_embedding_dimension: int = Field(default=0, ge=0, le=8192)
+    research_embedding_configured: bool = False
     providers: list[ModelProviderRead] = Field(default_factory=list)
 
 
@@ -283,5 +358,6 @@ class ConnectionTestRead(BaseModel):
     ok: bool
     latency_ms: int | None = Field(default=None, ge=0)
     model: str | None = None
+    returned_model: str | None = None
     error_code: str | None = None
     detail: str | None = None

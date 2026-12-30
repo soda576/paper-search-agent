@@ -44,6 +44,31 @@ class FailingHydrator:
 
 
 @pytest.mark.asyncio
+async def test_quick_web_search_requests_one_page_without_blocking_on_hydration() -> None:
+    requests = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        return httpx.Response(200, json={"organic": [
+            {"title": "A Reliable Paper", "link": "https://arxiv.org/abs/2309.04564v2", "snippet": "2023"},
+            {"title": "ACL paper", "link": "https://aclanthology.org/2024.acl-long.10/"},
+            *[{"title": "Nonacademic", "link": "https://example.com/news"}] * 6,
+        ]})
+
+    source = SerperSource(
+        Settings(serper_api_key="test-key", serper_max_pages=5),
+        transport=httpx.MockTransport(handler), hydrator=Hydrator(),
+    )
+    ledger = ApiCallLedger(max_calls=4)
+    results = await source.search(LiteratureQuery("a paper", limit=8, quick_web=True), ledger=ledger)
+    assert len(requests) == ledger.used == 1
+    assert "site:aclanthology.org" in requests[0]["q"]
+    assert [paper.title for paper in results] == ["A Reliable Paper", "ACL paper"]
+    assert results[0].arxiv_id == "2309.04564" and results[0].year is None
+
+
+@pytest.mark.asyncio
 async def test_serper_uses_academic_sites_and_normalizes_stable_ids() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers["X-API-KEY"] == "serper-secret"

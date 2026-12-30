@@ -18,6 +18,10 @@ _RUNTIME_ENV_FIELDS = {
     "SUPERVISOR_MODEL": "supervisor_model",
     "CRAWLER_MODEL": "crawler_model",
     "SELECTOR_REVIEW_MODEL": "selector_review_model",
+    "RESEARCH_EMBEDDING_BASE_URL": "research_embedding_base_url",
+    "RESEARCH_EMBEDDING_API_KEY": "research_embedding_api_key",
+    "RESEARCH_EMBEDDING_MODEL": "research_embedding_model",
+    "RESEARCH_EMBEDDING_DIMENSION": "research_embedding_dimension",
 }
 _KEY_FILE_LABELS = {
     "OPENALEX_API_KEY": re.compile(r"^openalex\s+apikey\b", re.IGNORECASE),
@@ -159,6 +163,20 @@ class Settings(BaseModel):
     selector_review_model: str | None = Field(
         default_factory=lambda: os.getenv("SELECTOR_REVIEW_MODEL")
     )
+    # Full-text research uses a separate embedding service: the chat model and
+    # the vector model may live on different endpoints with different keys.
+    research_embedding_base_url: str | None = Field(
+        default_factory=lambda: os.getenv("RESEARCH_EMBEDDING_BASE_URL")
+    )
+    research_embedding_api_key: str | None = Field(
+        default_factory=lambda: os.getenv("RESEARCH_EMBEDDING_API_KEY"),
+        exclude=True,
+        repr=False,
+    )
+    research_embedding_model: str | None = Field(
+        default_factory=lambda: os.getenv("RESEARCH_EMBEDDING_MODEL")
+    )
+    research_embedding_dimension: int = Field(default=0, ge=0, le=8192)
     selector_timeout_seconds: float = Field(default=45.0, gt=0, le=120)
     strong_model_timeout_seconds: float = Field(default=90.0, gt=0, le=180)
     ncbi_tool: str = "intelligent-paper-search"

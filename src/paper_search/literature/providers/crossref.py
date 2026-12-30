@@ -1,4 +1,5 @@
 from html.parser import HTMLParser
+from urllib.parse import quote
 
 import httpx
 
@@ -74,6 +75,8 @@ class CrossrefSource:
         ledger: ApiCallLedger | None = None,
     ) -> list[SourcePaper]:
         params: dict[str, str | int] = {"query.bibliographic": query.query, "rows": query.limit}
+        if query.quick_web:
+            params["select"] = "DOI,title,author,published,type,container-title,abstract,URL"
         if query.venues:
             params["query.container-title"] = " ".join(query.venues)
         if query.authors:
@@ -114,6 +117,7 @@ class CrossrefSource:
         params: dict[str, str | int],
         *,
         ledger: ApiCallLedger | None = None,
+        doi: str | None = None,
     ) -> httpx.Response:
         for attempt in range(2):
             if ledger is not None:
@@ -124,7 +128,10 @@ class CrossrefSource:
                         "API_BUDGET_EXHAUSTED", "Crossref request budget exhausted"
                     ) from error
             try:
-                response = await client.get(self.settings.crossref_url, params=params)
+                url = self.settings.crossref_url
+                if doi is not None:
+                    url = f"{url.rstrip('/')}/{quote(doi, safe='/')}"
+                response = await client.get(url, params=params)
             except httpx.RequestError as error:
                 if attempt == 0:
                     continue
@@ -133,10 +140,24 @@ class CrossrefSource:
                 if attempt == 0:
                     continue
                 raise LiteratureSourceError("SOURCE_UNAVAILABLE", "Crossref is unavailable")
-            if response.is_error:
+            if response.is_error and not (doi is not None and response.status_code == 404):
                 raise LiteratureSourceError("SOURCE_REQUEST_FAILED", "Crossref rejected the query")
             return response
         raise AssertionError("unreachable")
+
+    async def lookup_doi(
+        self, doi: str, *, ledger: ApiCallLedger | None = None
+    ) -> list[SourcePaper]:
+        async with httpx.AsyncClient(
+            transport=self.transport,
+            headers={"User-Agent": self.settings.user_agent},
+        ) as client:
+            response = await self._request(client, {}, ledger=ledger, doi=doi)
+        if response.status_code == 404:
+            return []
+        payload = response.json()
+        item = payload.get("message") if isinstance(payload, dict) else None
+        return [self._normalize(item)] if isinstance(item, dict) and item.get("title") else []
 
     @staticmethod
     def _normalize(item: dict[str, object]) -> SourcePaper:
@@ -161,6 +182,9 @@ class CrossrefSource:
             title=_first_string(item.get("title")) or "Untitled",
             authors=tuple(authors),
             year=_year(item),
+            venue_type={"journal-article": "journal", "proceedings-article": "conference"}.get(
+                item.get("type")
+            ),
             venue=_first_string(item.get("container-title")),
             abstract=_plain_text(item.get("abstract")),
             doi=normalized_doi,

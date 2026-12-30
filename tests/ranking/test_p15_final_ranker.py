@@ -38,7 +38,7 @@ def _intent() -> ParsedSearchIntent:
     )
 
 
-def _candidates() -> list[PaperCandidate]:
+def _candidates(count: int = 20) -> list[PaperCandidate]:
     return [
         PaperCandidate(
             id=UUID(f"00000000-0000-0000-0000-{index:012d}"),
@@ -61,7 +61,7 @@ def _candidates() -> list[PaperCandidate]:
                 )
             ],
         )
-        for index in range(1, 21)
+        for index in range(1, count + 1)
     ]
 
 
@@ -147,16 +147,16 @@ async def test_materialized_frozen_record_keeps_formal_and_additional_results_se
 
 
 @pytest.mark.asyncio
-async def test_p23_runtime_strategy_exposes_top_ten_completed_ranker_output() -> None:
+async def test_p23_runtime_strategy_exposes_top_twenty_completed_ranker_output() -> None:
     client = FrozenP15Client()
     ranker = P15FinalRanker(client)
     pool = ranker._pool(_intent(), _candidates(), case_id="p23-runtime-case")
     completed = materialize_p15r_record(pool, await client.rank(pool), ranker.configuration)
     runtime = apply_p23_runtime_output_strategy(completed)
-    assert len(runtime.formal_candidates) == 10
-    assert len(runtime.additional_candidates) == 10
-    assert runtime.trace["runtime_output_strategy"] == "fixed_top10"
-    assert runtime.trace["policy"] == "p23_fixed_top10"
+    assert len(runtime.formal_candidates) == 20
+    assert len(runtime.additional_candidates) == 0
+    assert runtime.trace["runtime_output_strategy"] == "fixed_top20"
+    assert runtime.trace["policy"] == "p23_fixed_top20"
     assert runtime.trace["formal_candidate_ids"] == [
         str(candidate.id) for candidate in runtime.formal_candidates
     ]
@@ -165,10 +165,10 @@ async def test_p23_runtime_strategy_exposes_top_ten_completed_ranker_output() ->
     ]
 
     fallback = await P15FinalRanker(None).rank(_intent(), _candidates(), case_id="p23-fallback-case")
-    assert apply_p23_runtime_output_strategy(fallback) is fallback
+    assert len(apply_p23_runtime_output_strategy(fallback).formal_candidates) == 20
 
 
-def test_p23_runtime_strategy_trace_matches_fixed_top_ten_prefix() -> None:
+def test_p23_runtime_strategy_trace_matches_fixed_top_twenty_prefix() -> None:
     candidates = _candidates()
     ordered = [
         candidate.model_copy(
@@ -186,9 +186,9 @@ def test_p23_runtime_strategy_trace_matches_fixed_top_ten_prefix() -> None:
             model_tokens=0,
         )
     )
-    assert len(outcome.formal_candidates) == 10
-    assert len(outcome.additional_candidates) == 10
-    assert outcome.trace["runtime_output_k"] == 10
+    assert len(outcome.formal_candidates) == 20
+    assert len(outcome.additional_candidates) == 0
+    assert outcome.trace["runtime_output_k"] == 20
     assert outcome.trace["formal_candidate_ids"] == [
         str(candidate.id) for candidate in outcome.formal_candidates
     ]
@@ -206,3 +206,60 @@ def test_p23_runtime_strategy_preserves_completed_output_when_a_score_is_missing
     )
 
     assert apply_p23_runtime_output_strategy(outcome) is outcome
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("duplicate", [False, True])
+async def test_runtime_retains_full_pool_without_another_ranker_call(duplicate) -> None:
+    candidates = _candidates(100)
+    if duplicate:
+        candidates[-1] = candidates[0].model_copy(update={"id": candidates[-1].id})
+    client = FrozenP15Client()
+    ranker = P15FinalRanker(client)
+    pool = ranker._pool(_intent(), candidates, case_id="full-pool")
+    outcome = apply_p23_runtime_output_strategy(
+        await ranker.rank(_intent(), candidates, case_id="full-pool")
+    )
+    assert client.calls == 1
+    expected_ids = [item.candidate.id for item in pool.candidates]
+    assert [item.id for item in outcome.formal_candidates] == list(reversed(expected_ids[:20]))
+    assert [item.id for item in outcome.additional_candidates] == expected_ids[20:]
+    all_items = outcome.formal_candidates + outcome.additional_candidates
+    assert len(all_items) == (99 if duplicate else 100)
+    assert len({item.id for item in all_items}) == len(all_items)
+    assert len({item.doi for item in all_items}) == len(all_items)
+    assert all(item.ranking_score is None for item in outcome.additional_candidates)
+    assert outcome.model_tokens == 220
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count,failed", [(0, False), (7, False), (100, False), (100, True)])
+async def test_runtime_fallback_keeps_available_candidates_unscored(count, failed) -> None:
+    class FailedClient:
+        async def rank(self, pool):
+            raise ValueError("controlled failure")
+
+    outcome = apply_p23_runtime_output_strategy(
+        await P15FinalRanker(FailedClient() if failed else None).rank(
+            _intent(), _candidates(count), case_id="fallback-pool"
+        )
+    )
+    assert len(outcome.formal_candidates) == min(count, 20)
+    assert len(outcome.additional_candidates) == max(0, count - 20)
+    assert outcome.trace["status"] == "deterministic_fallback"
+    assert all(item.ranking_score is None for item in (
+        outcome.formal_candidates + outcome.additional_candidates
+    ))
+
+
+@pytest.mark.asyncio
+async def test_runtime_does_not_repeat_an_id_with_conflicting_tail_metadata() -> None:
+    candidates = _candidates(100)
+    candidates[-1] = candidates[-1].model_copy(update={"id": candidates[-2].id})
+    client = FrozenP15Client()
+    outcome = apply_p23_runtime_output_strategy(
+        await P15FinalRanker(client).rank(_intent(), candidates, case_id="duplicate-tail-id")
+    )
+    result_ids = [item.id for item in outcome.formal_candidates + outcome.additional_candidates]
+    assert client.calls == 1
+    assert len(result_ids) == len(set(result_ids)) == 99

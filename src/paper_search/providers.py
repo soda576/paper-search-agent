@@ -1,6 +1,7 @@
 """Shared presets for OpenAI-compatible model providers used by the settings API."""
 
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -111,3 +112,12 @@ def detect_provider_id(base_url: str | None) -> str | None:
         if preset.base_url and normalized == preset.base_url.rstrip("/").lower():
             return preset.id
     return None
+
+
+def response_model_matches(requested: str, actual: object, base_url: str) -> bool:
+    """Match the exact ID or DeepSeek's documented legacy Flash alias only."""
+    return actual == requested or (
+        requested == "deepseek-v4-flash"
+        and actual == "deepseek-flash"
+        and urlsplit(base_url).hostname == "api.deepseek.com"
+    )

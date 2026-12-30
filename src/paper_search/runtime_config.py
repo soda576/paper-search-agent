@@ -23,7 +23,27 @@ _CONFIG_KEYS = (
     "NCBI_API_KEY",
     "NCBI_EMAIL",
     "SERPER_API_KEY",
+    "RESEARCH_EMBEDDING_BASE_URL",
+    "RESEARCH_EMBEDDING_API_KEY",
+    "RESEARCH_EMBEDDING_MODEL",
+    "RESEARCH_EMBEDDING_DIMENSION",
 )
+
+# Key-file variable -> Settings field, for reading values back without a restart.
+_CONFIG_TO_FIELD = {
+    "SELECTOR_BASE_URL": "selector_base_url",
+    "SELECTOR_API_KEY": "selector_api_key",
+    "SELECTOR_MODEL": "selector_model",
+    "OPENALEX_API_KEY": "openalex_api_key",
+    "SEMANTIC_SCHOLAR_API_KEY": "semantic_scholar_api_key",
+    "NCBI_API_KEY": "ncbi_api_key",
+    "NCBI_EMAIL": "ncbi_email",
+    "SERPER_API_KEY": "serper_api_key",
+    "RESEARCH_EMBEDDING_BASE_URL": "research_embedding_base_url",
+    "RESEARCH_EMBEDDING_API_KEY": "research_embedding_api_key",
+    "RESEARCH_EMBEDDING_MODEL": "research_embedding_model",
+    # Dimension is an int, so it is read separately below rather than here.
+}
 
 
 def _provider_catalog() -> list[ModelProviderRead]:
@@ -50,33 +70,63 @@ class RuntimeConfigStore:
     def read(self, settings: Settings | None = None) -> RuntimeConfigRead:
         settings = settings or Settings.for_runtime()
         stored = parse_runtime_key_file(self.path) if self.path.is_file() else {}
+        # Values written through `update` live in the key file; they must be
+        # reflected without requiring a process restart.
+        effective = settings.model_copy(
+            update={
+                key: stored[variable]
+                for variable, key in _CONFIG_TO_FIELD.items()
+                if stored.get(variable) and not getattr(settings, key, None)
+            }
+        )
+        # The dimension is an integer rather than a string, so it needs its own
+        # conversion; without it the saved value is written but never read back.
+        stored_dimension = stored.get("RESEARCH_EMBEDDING_DIMENSION", "").strip()
+        if stored_dimension.isdigit() and int(stored_dimension) > 0:
+            effective = effective.model_copy(
+                update={"research_embedding_dimension": int(stored_dimension)}
+            )
         provider = find_provider(
-            stored.get("SELECTOR_PROVIDER") or detect_provider_id(settings.selector_base_url)
+            stored.get("SELECTOR_PROVIDER") or detect_provider_id(effective.selector_base_url)
         )
         return RuntimeConfigRead(
             model_provider_configured=bool(
-                settings.selector_base_url
-                and settings.selector_api_key
+                effective.selector_base_url
+                and effective.selector_api_key
                 and (
-                    settings.selector_model
-                    or settings.supervisor_model
-                    or settings.crawler_model
+                    effective.selector_model
+                    or effective.supervisor_model
+                    or effective.crawler_model
                 )
             ),
-            openalex_configured=bool(settings.openalex_api_key),
-            semantic_scholar_configured=bool(settings.semantic_scholar_api_key),
-            ncbi_configured=bool(settings.ncbi_api_key),
-            ncbi_email_configured=bool(settings.ncbi_email),
-            serper_configured=bool(settings.serper_api_key),
+            openalex_configured=bool(effective.openalex_api_key),
+            semantic_scholar_configured=bool(effective.semantic_scholar_api_key),
+            ncbi_configured=bool(effective.ncbi_api_key),
+            ncbi_email_configured=bool(effective.ncbi_email),
+            serper_configured=bool(effective.serper_api_key),
             restart_required=False,
             selector_provider=provider.id if provider else None,
-            selector_base_url=settings.selector_base_url,
-            selector_model=settings.selector_model,
+            selector_base_url=effective.selector_base_url,
+            selector_model=effective.selector_model,
+            # Embedding configuration is reported without ever echoing the key.
+            research_embedding_base_url=effective.research_embedding_base_url,
+            research_embedding_model=effective.research_embedding_model,
+            research_embedding_dimension=effective.research_embedding_dimension,
+            research_embedding_configured=bool(
+                effective.research_embedding_base_url and effective.research_embedding_model
+            ),
             providers=_provider_catalog(),
         )
 
     def update(self, request: RuntimeConfigUpdate) -> RuntimeConfigRead:
         current = parse_runtime_key_file(self.path) if self.path.is_file() else {}
+        previous_url = current.get("SELECTOR_BASE_URL")
+        if (
+            request.selector_base_url
+            and previous_url
+            and request.selector_base_url.strip().rstrip("/") != previous_url.rstrip("/")
+        ):
+            current.pop("SELECTOR_API_KEY", None)
         submitted = {
             "SELECTOR_PROVIDER": request.selector_provider,
             "SELECTOR_BASE_URL": request.selector_base_url,
@@ -87,7 +137,12 @@ class RuntimeConfigStore:
             "NCBI_API_KEY": request.ncbi_api_key,
             "NCBI_EMAIL": request.ncbi_email,
             "SERPER_API_KEY": request.serper_api_key,
+            "RESEARCH_EMBEDDING_BASE_URL": request.research_embedding_base_url,
+            "RESEARCH_EMBEDDING_API_KEY": request.research_embedding_api_key,
+            "RESEARCH_EMBEDDING_MODEL": request.research_embedding_model,
         }
+        if request.research_embedding_dimension:
+            current["RESEARCH_EMBEDDING_DIMENSION"] = str(request.research_embedding_dimension)
         for key, value in submitted.items():
             if value is not None and (cleaned := value.strip()):
                 current[key] = cleaned

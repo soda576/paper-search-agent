@@ -8,11 +8,12 @@ class BudgetExhausted(RuntimeError):
 
 
 class ApiCallLedger:
-    def __init__(self, max_calls: int, *, used: int = 0) -> None:
+    def __init__(self, max_calls: int, *, used: int = 0, stop_retries: asyncio.Event | None = None) -> None:
         if not 0 <= used <= max_calls:
             raise ValueError("used API calls must be within the budget")
         self.max_calls = max_calls
         self.used = used
+        self.stop_retries = stop_retries
         self._lock = asyncio.Lock()
 
     async def reserve(self) -> None:
@@ -29,6 +30,10 @@ class AsyncRateGate:
         self.sleep = sleep
         self._last_started: float | None = None
         self._lock = asyncio.Lock()
+
+    def defer(self, seconds: int) -> None:
+        now = self.monotonic()
+        self._last_started = max(self._last_started or now, now + seconds - self.min_interval_seconds)
 
     async def wait(self, *, before_start: Callable[[], Awaitable[None]] | None = None) -> None:
         async with self._lock:

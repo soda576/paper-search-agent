@@ -12,7 +12,7 @@ from paper_search.orchestration.budget import ApiCallLedger, AsyncRateGate
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 FIELDS = (
     "paperId,corpusId,externalIds,title,authors,year,venue,abstract,url,"
-    "openAccessPdf,citationCount"
+    "openAccessPdf,citationCount,publicationVenue"
 )
 
 

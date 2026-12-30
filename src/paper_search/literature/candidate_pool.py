@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from collections import defaultdict
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 from uuid import NAMESPACE_URL, uuid5
@@ -69,9 +70,24 @@ def normalize_title(value: str) -> str:
 
 class CandidatePool:
     def __init__(self, candidates: list[PaperCandidate] | None = None) -> None:
-        self._candidates = [
-            candidate.model_copy(deep=True) for candidate in (candidates or [])
-        ]
+        self._candidates: dict[int, PaperCandidate] = {}
+        self._matches: dict[tuple[str, str], set[int]] = defaultdict(set)
+        self._next_position = 0
+        for candidate in candidates or []:
+            self._add_candidate(candidate.model_copy(deep=True))
+
+    def _keys(self, candidate: PaperCandidate) -> set[tuple[str, str]]:
+        keys = {(kind, value) for kind, value in self._candidate_identifiers(candidate).items() if value}
+        if not keys and candidate.year is not None:
+            keys.add((str(candidate.year), normalize_title(candidate.title)))
+        return keys
+
+    def _add_candidate(self, candidate: PaperCandidate) -> None:
+        position = self._next_position
+        self._next_position += 1
+        self._candidates[position] = candidate
+        for key in self._keys(candidate):
+            self._matches[key].add(position)
 
     def add(self, paper: SourcePaper, *, query_id: str, rank: int) -> PaperCandidate:
         identifiers = self._identifiers(paper)
@@ -92,6 +108,7 @@ class CandidatePool:
                 authors=paper.authors,
                 year=paper.year,
                 venue=paper.venue,
+                venue_type=paper.venue_type,
                 abstract=paper.abstract,
                 source_url=paper.source_url,
                 arxiv_id=identifiers["arxiv_id"],
@@ -103,14 +120,23 @@ class CandidatePool:
                 citation_count=paper.citation_count,
                 provenance=[provenance],
             )
-            self._candidates.append(candidate)
+            self._add_candidate(candidate)
             return candidate
 
-        candidate = matches[0]
-        for duplicate in matches[1:]:
+        position, *duplicates = matches
+        candidate = self._candidates[position]
+        original_keys = self._keys(candidate)
+        for duplicate_position in duplicates:
+            duplicate = self._candidates.pop(duplicate_position)
+            for key in self._keys(duplicate):
+                self._matches[key].discard(duplicate_position)
             self._merge_candidate(candidate, duplicate)
-            self._candidates.remove(duplicate)
         self._merge_paper(candidate, paper, identifiers, provenance)
+        current_keys = self._keys(candidate)
+        for key in original_keys - current_keys:
+            self._matches[key].discard(position)
+        for key in current_keys - original_keys:
+            self._matches[key].add(position)
         return candidate
 
     @staticmethod
@@ -140,7 +166,7 @@ class CandidatePool:
 
     def items(self) -> list[PaperCandidate]:
         return sorted(
-            self._candidates,
+            self._candidates.values(),
             key=lambda candidate: min(item.provider_rank for item in candidate.provenance),
         )
 
@@ -159,33 +185,29 @@ class CandidatePool:
 
     def _find(
         self, identifiers: dict[str, str | None], title: str, year: int | None
-    ) -> list[PaperCandidate]:
+    ) -> list[int]:
+        positions = {
+            position for kind, value in identifiers.items() if value
+            for position in self._matches.get((kind, value), ())
+        }
         stable_matches = [
-            candidate
-            for candidate in self._candidates
-            if not self._has_conflict(self._candidate_identifiers(candidate), identifiers)
-            and self._shares_identifier(self._candidate_identifiers(candidate), identifiers)
+            (position, existing)
+            for position in sorted(positions)
+            if not self._has_conflict(
+                existing := self._candidate_identifiers(self._candidates[position]), identifiers
+            )
         ]
         if stable_matches:
-            matched_identifiers = [self._candidate_identifiers(candidate) for candidate in stable_matches]
             if all(
                 not self._has_conflict(left, right)
-                for index, left in enumerate(matched_identifiers)
-                for right in matched_identifiers[index + 1 :]
+                for index, (_, left) in enumerate(stable_matches)
+                for _, right in stable_matches[index + 1 :]
             ):
-                return stable_matches
+                return [position for position, _ in stable_matches]
             return []
-        if any(identifiers.values()):
+        if year is None or any(identifiers.values()):
             return []
-        normalized_title = normalize_title(title)
-        return [
-            candidate
-            for candidate in self._candidates
-            if not any(self._candidate_identifiers(candidate).values())
-            and year is not None
-            and candidate.year == year
-            and normalize_title(candidate.title) == normalized_title
-        ]
+        return sorted(self._matches.get((str(year), normalize_title(title)), ()))
 
     @staticmethod
     def _candidate_identifiers(candidate: PaperCandidate) -> dict[str, str | None]:
@@ -216,16 +238,6 @@ class CandidatePool:
     ) -> bool:
         return any(
             left_value is not None and right_value is not None and left_value != right_value
-            for key, left_value in left.items()
-            if (right_value := right[key]) is not None
-        )
-
-    @staticmethod
-    def _shares_identifier(
-        left: dict[str, str | None], right: dict[str, str | None]
-    ) -> bool:
-        return any(
-            left_value is not None and left_value == right_value
             for key, left_value in left.items()
             if (right_value := right[key]) is not None
         )
@@ -279,6 +291,8 @@ class CandidatePool:
         candidate.source_url = candidate.source_url or source.source_url
         candidate.year = candidate.year or source.year
         candidate.venue = candidate.venue or source.venue
+        if candidate.venue == source.venue:
+            candidate.venue_type = candidate.venue_type or source.venue_type
         candidate.abstract = candidate.abstract or source.abstract
         candidate.landing_url = candidate.landing_url or source.landing_url
         candidate.license = candidate.license or source.license

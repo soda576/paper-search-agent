@@ -19,6 +19,10 @@ class SemanticScholarCitationProvider:
     def __init__(self, source: SemanticScholarSource) -> None:
         self.source = source
 
+    @property
+    def max_requests_per_seed(self) -> int:
+        return self.source.request_attempt_limit
+
     async def related(
         self,
         seed: PaperCandidate,

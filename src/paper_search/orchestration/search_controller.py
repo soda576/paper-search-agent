@@ -1,7 +1,7 @@
 import asyncio
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from uuid import UUID
 
@@ -45,6 +45,7 @@ from paper_search.planning.models import (
 from paper_search.planning.query_evolver import QueryEvolver
 from paper_search.planning.query_generator import citation_seed_query
 from paper_search.planning.source_query_adapter import adapt_query_text
+from paper_search.planning.task_router import original_description
 
 
 @dataclass(frozen=True)
@@ -81,8 +82,14 @@ class SearchController:
         budget: SearchBudget,
         *,
         use_query_evolution: bool = False,
+        on_first_candidates: Callable[[list[PaperCandidate]], None] | None = None,
+        on_provisional: Callable[[list[PaperCandidate]], bool] | None = None,
+        stop_when: Callable[[list[PaperCandidate]], bool] | None = None,
+        stop_retries: asyncio.Event | None = None,
+        provider_timeout_seconds: float | None = None,
+        balanced_limit: int | None = None,
     ) -> SearchExecution:
-        ledger = ApiCallLedger(budget.max_api_calls)
+        ledger = ApiCallLedger(budget.max_api_calls, stop_retries=stop_retries)
         started = self.monotonic()
         loop = asyncio.get_running_loop()
         deadline_seconds = budget.max_elapsed_ms / 1000
@@ -112,8 +119,17 @@ class SearchController:
                         pool,
                         loop,
                         deadline,
+                        on_provisional=on_provisional if round_number == 1 else None,
+                        balanced_limit=balanced_limit,
+                        provider_timeout_seconds=provider_timeout_seconds,
                     )
+                    ledger.stop_retries = None
                     rounds.append(search_round)
+                    if on_first_candidates is not None and search_round.unique_candidate_count:
+                        on_first_candidates(pool.items())
+                        on_first_candidates = None
+                    if stop_when is not None and stop_when(pool.items()):
+                        break
                     if self._must_stop(
                         rounds,
                         queries,
@@ -258,6 +274,10 @@ class SearchController:
         intent: ParsedSearchIntent,
         candidates: tuple[PaperCandidate, ...],
         budget_state: BudgetState,
+        *,
+        quick_web: bool = False,
+        source_queries: dict[str, str] | None = None,
+        stop_when: Callable[[list[PaperCandidate]], bool] | None = None,
     ) -> tuple[SearchRound, tuple[PaperCandidate, ...], int]:
         purpose = {
             ActionType.SEARCH_METHOD: QueryPurpose.METHOD,
@@ -309,6 +329,9 @@ class SearchController:
             pool,
             loop,
             loop.time() + remaining_seconds,
+            quick_web=quick_web,
+            source_queries=source_queries,
+            on_provisional=stop_when,
         )
         return (
             round_,
@@ -608,6 +631,7 @@ class SearchController:
                     and query.text == intent.semantic_query
                 )
                 or query.purpose is QueryPurpose.TITLE
+                or query.text == intent.title_hint
             ]
             fallback = [query for query in supplemental if query not in preferred]
             return tuple((*preferred, primary, *fallback)[:limit])
@@ -725,9 +749,17 @@ class SearchController:
         deadline: float,
         *,
         provider_timeout_seconds: float | None = None,
+        on_provisional: Callable[[list[PaperCandidate]], bool] | None = None,
+        quick_web: bool = False,
+        source_queries: dict[str, str] | None = None,
+        balanced_limit: int | None = None,
     ) -> SearchRound:
         is_citation_seed = (
             generated_query.purpose is QueryPurpose.CITATION_SEED
+        )
+        single_year = bool(
+            balanced_limit and intent.year_from and intent.year_from == intent.year_to
+            and not is_citation_seed and original_description(intent)
         )
         query = LiteratureQuery(
             query=generated_query.text,
@@ -741,15 +773,62 @@ class SearchController:
             ),
             authors=() if is_citation_seed else intent.authors,
             venues=() if is_citation_seed else intent.venues,
-            limit=100,
+            limit=8 if quick_web else (balanced_limit or 100),
+            original_work=bool(single_year and intent.semantic_query),
+            include_preprints=bool(single_year and not intent.venues and not intent.publication_types
+                                    and not intent.published_before and not re.search(
+                                        r"发表|出版|刊登|期刊|收录|published|journal|proceedings",
+                                        intent.original_query, re.I)),
+            quick_web=quick_web,
             title_match=generated_query.purpose
             in {QueryPurpose.TITLE, QueryPurpose.CITATION_SEED},
         )
+        preview_pool = CandidatePool(list(pool.items())) if on_provisional is not None else None
+        # Only shorten outstanding calls after verified results are available.
+        pending: set[asyncio.Timeout] = set()
+        soft_deadline = loop.time() + 2.35
+        finish_at: float | None = None
+
+        async def call_provider(provider_name: str, provider_query: LiteratureQuery) -> _ProviderOutcome:
+            nonlocal on_provisional, finish_at
+            started = self.monotonic()
+            timer = asyncio.timeout_at(finish_at)
+            pending.add(timer)
+            try:
+                async with timer:
+                    outcome = await self._call_provider(
+                        round_number, generated_query.query_id, provider_name, provider_query,
+                        ledger, loop, deadline, provider_timeout_seconds=provider_timeout_seconds,
+                    )
+            except TimeoutError:
+                return self._outcome(round_number, generated_query.query_id, provider_name,
+                                     ProviderCallStatus.TIMEOUT, started, query_text=provider_query.query,
+                                     error_code="PROVIDER_TIMEOUT")
+            finally:
+                pending.discard(timer)
+            if on_provisional is not None and preview_pool is not None and outcome.papers:
+                for rank, item in enumerate(outcome.papers, start=1):
+                    if not is_published_after_cutoff(item.year, provider_query.published_before):
+                        preview_pool.add(item, query_id=generated_query.query_id, rank=rank)
+                ready = on_provisional(preview_pool.items())
+                if ready:
+                    on_provisional = None
+                if (ready and not balanced_limit) or (
+                    balanced_limit and ledger.stop_retries and ledger.stop_retries.is_set()
+                ):
+                    finish_at = (soft_deadline if original_description(intent) and provider_name != "openalex"
+                                 else min(soft_deadline, loop.time() + 0.2))
+                    for other in pending:
+                        if not other.expired():
+                            other.reschedule(finish_at)
+            return outcome
+
         tasks = []
         for provider_name in selection.providers:
             provider_query = replace(
                 query,
-                query=adapt_query_text(
+                limit=24 if source_queries and provider_name != "serper" else query.limit,
+                query=(source_queries or {}).get(provider_name) or adapt_query_text(
                     provider_name,
                     generated_query,
                     intent,
@@ -757,16 +836,7 @@ class SearchController:
             )
             tasks.append(
                 asyncio.create_task(
-                    self._call_provider(
-                        round_number,
-                        generated_query.query_id,
-                        provider_name,
-                        provider_query,
-                        ledger,
-                        loop,
-                        deadline,
-                        provider_timeout_seconds=provider_timeout_seconds,
-                    )
+                    call_provider(provider_name, provider_query)
                 )
             )
         try:

@@ -1,11 +1,15 @@
+import { jsonRequest } from "./http";
+
 export type SearchMode = "FAST" | "DEEP";
 export type SearchStatus = "COMPLETED" | "FAILED";
+export type DesktopSearchMode = "balanced" | "deep" | "local";
 
 export interface SystemCapabilities {
   providers: string[];
   deep_search_available: boolean;
   model_selector_available: boolean;
   supervisor_available: boolean;
+  local_search_available?: boolean;
   default_mode: SearchMode;
   default_top_k: number;
   max_top_k: number;
@@ -55,6 +59,7 @@ export interface SearchMetrics {
 }
 
 export interface SearchRead {
+  requested_count?: number | null;
   id: string;
   query: string;
   top_k: number;
@@ -68,6 +73,7 @@ export interface SearchRead {
 }
 
 export interface SearchHistoryItem {
+  title?: string | null;
   id: string;
   query: string;
   status: SearchStatus;
@@ -92,6 +98,9 @@ export interface PaperCandidate {
   evidence_level: "METADATA" | "ABSTRACT";
   provenance: Array<{ provider: string; provider_work_id: string; source_url: string }>;
   ranking_score: number | null;
+  recommendation_note?: string | null;
+  criterion_judgements?: Array<{criterion_id: string; value: string; verdict: "SUPPORT" | "PARTIAL_SUPPORT" | "UNKNOWN" | "CONTRADICT"}>;
+  ranking_components?: { retrieval: number; verification: number } | null;
   relevance_band: string | null;
   match_reasons: string[];
 }
@@ -115,6 +124,8 @@ export interface SearchJob {
   status: JobStatus;
   current_stage: string | null;
   stages: SearchStage[];
+  preview_papers?: PaperCandidate[];
+  cached?: boolean;
   search_id: string | null;
   error_code: string | null;
   created_at: string;
@@ -164,6 +175,7 @@ export interface ModelProvider {
 }
 
 export interface RuntimeConfigStatus {
+  avatar?: number;
   model_provider_configured: boolean;
   openalex_configured: boolean;
   semantic_scholar_configured: boolean;
@@ -174,6 +186,11 @@ export interface RuntimeConfigStatus {
   selector_provider: string | null;
   selector_base_url: string | null;
   selector_model: string | null;
+  /** Embedding service. Never includes the API key. */
+  research_embedding_base_url: string | null;
+  research_embedding_model: string | null;
+  research_embedding_dimension: number;
+  research_embedding_configured: boolean;
   providers: ModelProvider[];
 }
 
@@ -187,6 +204,11 @@ export interface RuntimeConfigUpdate {
   ncbi_api_key?: string;
   ncbi_email?: string;
   serper_api_key?: string;
+  // All optional: an older settings request must not clear stored values.
+  research_embedding_base_url?: string;
+  research_embedding_api_key?: string;
+  research_embedding_model?: string;
+  research_embedding_dimension?: number;
 }
 
 export interface ConnectionTestRequest {
@@ -199,6 +221,7 @@ export interface ConnectionTestResult {
   ok: boolean;
   latency_ms: number | null;
   model: string | null;
+  returned_model?: string | null;
   error_code: string | null;
   detail: string | null;
 }
@@ -216,7 +239,9 @@ async function readJson<T>(response: Response): Promise<T> {
   let code: string | undefined;
   try {
     const payload = (await response.json()) as { detail?: string | { code?: string } };
-    code = typeof payload.detail === "object" ? payload.detail.code : undefined;
+    if (Array.isArray(payload.detail) && payload.detail.some((issue) => String(issue?.msg).includes("检索篇数须在"))) {
+      code = "INVALID_PAPER_COUNT";
+    } else code = typeof payload.detail === "object" ? payload.detail.code : undefined;
   } catch {
     // The HTTP status remains the fallback.
   }
@@ -232,6 +257,10 @@ export function getCapabilities(signal?: AbortSignal): Promise<SystemCapabilitie
   return request("/api/v1/capabilities", { signal });
 }
 
+export function saveAvatar(avatar: number): Promise<{ avatar: number }> {
+  return request("/api/v1/settings/avatar", jsonRequest("PUT", { avatar }));
+}
+
 export function getRuntimeSettings(signal?: AbortSignal): Promise<RuntimeConfigStatus> {
   return request("/api/v1/settings", { signal });
 }
@@ -240,33 +269,21 @@ export function updateRuntimeSettings(
   settings: RuntimeConfigUpdate,
   signal?: AbortSignal
 ): Promise<RuntimeConfigStatus> {
-  return request("/api/v1/settings", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(settings),
-    signal
-  });
+  return request("/api/v1/settings", jsonRequest("PUT", settings, signal));
 }
 
 export function testModelConnection(
   payload: ConnectionTestRequest,
   signal?: AbortSignal
 ): Promise<ConnectionTestResult> {
-  return request("/api/v1/settings/test-connection", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal
-  });
+  return request("/api/v1/settings/test-connection", jsonRequest("POST", payload, signal));
 }
 
-export function createSearchJob(query: string, signal?: AbortSignal): Promise<SearchJob> {
-  return request("/api/v1/search-jobs", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, top_k: 30, competition_mode: true }),
-    signal
-  });
+export function createSearchJob(query: string, signal?: AbortSignal, mode: DesktopSearchMode = "balanced", refresh = false, flashAssist?: boolean): Promise<SearchJob> {
+  return request(
+    "/api/v1/search-jobs",
+    jsonRequest("POST", { query, top_k: 20, desktop_mode: mode, flash_assist: flashAssist, ...(refresh ? { refresh } : {}) }, signal)
+  );
 }
 
 export function getSearchJob(jobId: string, signal?: AbortSignal): Promise<SearchJob> {
@@ -281,6 +298,12 @@ export function getSearchHistory(limit = 8, signal?: AbortSignal): Promise<Searc
   return request(`/api/v1/searches?limit=${limit}`, { signal });
 }
 
+export async function editSearchHistory(id: string, title: string | null): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/searches/${id}/history`,
+    title === null ? { method: "DELETE" } : jsonRequest("PATCH", { title }));
+  if (!response.ok) await readJson(response);
+}
+
 export function getSearchResults(searchId: string, signal?: AbortSignal): Promise<SearchResults> {
   return request(`/api/v1/searches/${searchId}/results`, { signal });
 }
@@ -288,21 +311,25 @@ export function getSearchResults(searchId: string, signal?: AbortSignal): Promis
 export async function runSearch(
   query: string,
   onProgress?: (job: SearchJob) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  mode: DesktopSearchMode = "balanced",
+  refresh = false,
+  flashAssist?: boolean
 ): Promise<{ search: SearchRead; papers: PaperCandidate[]; additionalPapers: PaperCandidate[] }> {
-  let job = await createSearchJob(query, signal);
+  let job = await createSearchJob(query, signal, mode, refresh, flashAssist);
   onProgress?.(job);
   while (job.status === "queued" || job.status === "running") {
     await new Promise<void>((resolve, reject) => {
-      const timer = globalThis.setTimeout(resolve, 300);
-      signal?.addEventListener(
-        "abort",
-        () => {
-          globalThis.clearTimeout(timer);
-          reject(new DOMException("Aborted", "AbortError"));
-        },
-        { once: true }
-      );
+      if (signal?.aborted) { reject(new DOMException("Aborted", "AbortError")); return; }
+      const abort = () => {
+        globalThis.clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      };
+      const timer = globalThis.setTimeout(() => {
+        signal?.removeEventListener("abort", abort);
+        resolve();
+      }, 100);
+      signal?.addEventListener("abort", abort, { once: true });
     });
     job = await getSearchJob(job.id, signal);
     onProgress?.(job);
@@ -322,12 +349,19 @@ export function summarizePapers(
   paperIds: string[],
   signal?: AbortSignal
 ): Promise<SummaryBatch> {
-  return request(`/api/v1/searches/${searchId}/summaries`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paper_ids: paperIds }),
-    signal
-  });
+  return request(
+    `/api/v1/searches/${searchId}/summaries`,
+    jsonRequest("POST", { paper_ids: paperIds }, signal)
+  );
+}
+
+export async function translatePaperAbstract(paperId: string, searchId?: string): Promise<string> {
+  const scope = searchId ? `searches/${searchId}` : "library";
+  const result = await request<{ translation: string }>(
+    `/api/v1/${scope}/papers/${paperId}/abstract-translation`,
+    { method: "POST" }
+  );
+  return result.translation;
 }
 
 export function getCachedSummaries(
@@ -344,18 +378,10 @@ export function getFolders(signal?: AbortSignal): Promise<LibraryFolder[]> {
   return request("/api/v1/library/folders", { signal });
 }
 export function createFolder(name: string): Promise<LibraryFolder> {
-  return request("/api/v1/library/folders", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name })
-  });
+  return request("/api/v1/library/folders", jsonRequest("POST", { name }));
 }
 export function renameFolder(id: number, name: string): Promise<LibraryFolder> {
-  return request(`/api/v1/library/folders/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name })
-  });
+  return request(`/api/v1/library/folders/${id}`, jsonRequest("PATCH", { name }));
 }
 export async function deleteFolder(id: number): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/api/v1/library/folders/${id}`, {
@@ -373,20 +399,16 @@ export function getLibraryPapers(folderId?: number, query = ""): Promise<Library
 export function addLibraryPaper(
   searchId: string,
   paperId: string,
-  folderId?: number
+  destination?: number | string
 ): Promise<LibraryPaper> {
-  return request("/api/v1/library/papers", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ search_id: searchId, paper_id: paperId, folder_id: folderId })
-  });
+  return request(
+    "/api/v1/library/papers",
+    jsonRequest("POST", { search_id: searchId, paper_id: paperId, ...(typeof destination === "string"
+      ? { new_folder_name: destination } : { folder_id: destination }) })
+  );
 }
 export function moveLibraryPaper(paperId: string, folderId: number): Promise<LibraryPaper> {
-  return request(`/api/v1/library/papers/${paperId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ folder_id: folderId })
-  });
+  return request(`/api/v1/library/papers/${paperId}`, jsonRequest("PATCH", { folder_id: folderId }));
 }
 export async function removeLibraryPaper(paperId: string): Promise<void> {
   const response = await fetch(`${API_BASE_URL}/api/v1/library/papers/${paperId}`, {

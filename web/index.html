@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" data-accent="cinnabar">
+<html lang="zh-CN" data-theme="light" data-accent="indigo">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,13 +7,14 @@
       name="description"
       content="学术鸮 · 本地智能论文检索工作台：多模型 API 配置、可解释检索、本地知识库"
     />
+    <link rel="icon" href="data:," />
     <title>学术鸮 · 本地论文检索工作台</title>
     <script>
       try {
-        var theme = localStorage.getItem("paperread.theme") || "auto";
+        var theme = localStorage.getItem("paperread.theme");
         var dark =
           theme === "dark" ||
-          (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+          (theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
         if (dark) document.documentElement.dataset.theme = "dark";
         var accent = localStorage.getItem("paperread.accent");
         if (accent) document.documentElement.dataset.accent = accent;

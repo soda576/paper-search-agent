@@ -63,3 +63,25 @@ async def test_probe_without_key_omits_auth_header() -> None:
 
     assert result.ok is True
     assert captured["auth"] is None
+
+
+@pytest.mark.asyncio
+async def test_probe_distinguishes_requested_and_returned_model() -> None:
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, json={"model": "deepseek-flash"}))
+    result = await run_probe("https://api.deepseek.com", "deepseek-v4-flash", None, transport=transport)
+    assert result.ok and result.model == "deepseek-v4-flash"
+    assert result.returned_model == "deepseek-flash"
+    wrong = await run_probe("https://model.example/v1", "other", None, transport=transport)
+    assert not wrong.ok and wrong.error_code == "MODEL_MISMATCH"
+    assert wrong.returned_model == "deepseek-flash"
+
+
+@pytest.mark.asyncio
+async def test_probe_rejects_html_and_does_not_show_provider_echoed_key() -> None:
+    bad = httpx.MockTransport(lambda req: httpx.Response(200, text="<html>Login</html>"))
+    assert not (await run_probe("https://model.example", "m", None, transport=bad)).ok
+    echo = httpx.MockTransport(
+        lambda req: httpx.Response(401, json={"error": {"message": "Invalid my-test-key"}})
+    )
+    result = await run_probe("https://model.example", "m", "my-test-key", transport=echo)
+    assert "my-test-key" not in str(result)

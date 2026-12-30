@@ -35,6 +35,7 @@ class EvidenceReranker:
                 scored.candidate.model_copy(
                     update={
                         "ranking_score": ranking_score,
+                        "ranking_components": {"retrieval": scored.score, "verification": verification.score},
                         "relevance_band": verification.band,
                         "criterion_judgements": list(verification.judgements),
                         "match_reasons": verification.reasons,

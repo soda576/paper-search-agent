@@ -14,6 +14,7 @@ from paper_search.planning.models import (
 
 
 class QueryAugmentation(BaseModel):
+    title_hint: str | None = None
     task_type: QueryTaskType | None = None
     semantic_query: str | None = None
     topics: tuple[str, ...] = ()

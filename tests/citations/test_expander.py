@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from paper_search.citations.expander import (
@@ -114,6 +116,40 @@ async def test_expander_caps_seeds_fan_out_and_api_calls() -> None:
     assert provider.limits == [3, 3]
     assert expansion.api_calls == 2
     assert len(expansion.relations) == 6
+
+
+async def test_independent_seed_requests_overlap_and_merge_in_seed_order() -> None:
+    seeds = [
+        candidate(candidate_id=f"00000000-0000-0000-0000-{index:012d}")
+        for index in range(1, 4)
+    ]
+    later_seeds_started = asyncio.Event()
+
+    class OverlappingProvider(FixedCitationProvider):
+        max_requests_per_seed = 2
+
+        async def related(self, seed, *, limit, ledger):
+            await ledger.reserve()
+            self.calls += 1
+            if self.calls == len(seeds):
+                later_seeds_started.set()
+            if seed is seeds[0]:
+                await later_seeds_started.wait()
+            return [RelatedPaper(
+                paper=paper(
+                    provider=self.name,
+                    provider_work_id=str(seed.id),
+                    doi=f"10.1000/related-{seed.id}",
+                ),
+                relation_type=RelationType.REFERENCES,
+            )]
+
+    provider = OverlappingProvider()
+    expander = CitationExpander({provider.name: provider})
+    async with asyncio.timeout(1):
+        expansion = await expander.expand(seeds, seeds)
+    assert [relation.seed_id for relation in expansion.relations] == [seed.id for seed in seeds]
+    assert expansion.api_calls == 3
 
 
 async def test_cited_by_expansion_uses_larger_bounded_fan_out() -> None:
